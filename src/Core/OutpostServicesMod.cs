@@ -1,0 +1,31 @@
+using Meitou.Modding;
+using Meitou.Simulation;
+using Meitou.Simulation.Construction;
+using OutpostServices.Buildings;
+
+namespace OutpostServices.Core;
+
+/// <summary>Entry type (meitou.json "entry"): loads the building modules and registers the furniture system.</summary>
+public sealed class OutpostServicesMod : IMod
+{
+    public const string Version = "0.0.01-test1";
+
+    public void Initialize(ModContext context)
+    {
+        OsLog.Bind(context);
+        OsLog.Info("INIT", $"version={Version} folder={context.Folder}");
+        var buildings = ModuleLoader.Load(context.Folder, AllBuildings.Modules);
+        context.AddSystem("furniture", build =>
+        {
+            var construction = build.Find<ConstructionSystem>();
+            if (construction is null)
+            {
+                OsLog.Error("SYSTEM_FAIL", "ConstructionSystem not found in this world; furniture system left out");
+                return null!;
+            }
+
+            return new FurnitureSystem(construction, build.Data, buildings);
+        }, SystemAnchor.End);
+        OsLog.Info("INIT_DONE", $"modules={buildings.Count} enabled={buildings.Count(b => b.Enabled)}");
+    }
+}

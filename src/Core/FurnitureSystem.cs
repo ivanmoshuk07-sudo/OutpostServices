@@ -1,0 +1,151 @@
+using System.Numerics;
+using Meitou.Simulation;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Population;
+
+namespace OutpostServices.Core;
+
+/// <summary>
+/// Finds the mod's buildings the player has finished and furnishes each once, as KenshiShop did after construction.
+/// Meitou has no "construction complete" event, so the system looks at the player's sites every <see cref="ScanTicks"/> ticks
+/// (2 s at 30 ticks a second) in the serial SlowWorld step, where <see cref="ConstructionSystem.PlaceSites"/> may be called.
+/// A finished building with any child site already (furniture placed before, by the mod or the player) is left alone.
+/// </summary>
+public sealed class FurnitureSystem : IWorldReady
+{
+    public const string NpcFactionId = "400-KenshiShop.mod";
+    const int ScanTicks = 60;
+
+    readonly ConstructionSystem _construction;
+    readonly PopulationData _data;
+    readonly IReadOnlyList<BuildingEntry> _buildings;
+    readonly HashSet<string> _done = [];
+    readonly HashSet<string> _failed = [];
+    int _npcFaction = -1;
+    bool _ready;
+
+    public FurnitureSystem(ConstructionSystem construction, PopulationData data, IReadOnlyList<BuildingEntry> buildings)
+    {
+        _construction = construction;
+        _data = data;
+        _buildings = buildings;
+    }
+
+    public void Ready(World world, bool fromSave)
+    {
+        _npcFaction = _data.FactionIndex(NpcFactionId);
+        _ready = true;
+        int existing = 0;
+        foreach (var site in world.Buildings.All)
+            if (Find(site.Record) is not null) existing++;
+        OsLog.Info("WORLD_READY", $"fromSave={fromSave} player_faction={world.Player.Faction} npc_faction={_npcFaction} ({NpcFactionId})"
+            + $" modules={_buildings.Count} our_sites={existing}");
+        if (_npcFaction < 0) OsLog.Error("NPC_FACTION_MISSING", $"id={NpcFactionId}; furniture is not placed until the faction exists");
+    }
+
+    public void SlowWorld(World world)
+    {
+        if (!_ready || world.Tick % ScanTicks != 0 || _npcFaction < 0 || world.Player.Faction < 0) return;
+
+        foreach (var site in world.Buildings.All.ToArray())
+        {
+            if (!site.Complete || site.Dismantling || site.Destroyed || site.Ruined) continue;
+            if (_done.Contains(site.Id) || _failed.Contains(site.Id)) continue;
+            if (Find(site.Record) is not { } entry) continue;
+
+            int children = CountChildren(world, site.Id);
+            if (children > 0)
+            {
+                _done.Add(site.Id);
+                OsLog.Info("SITE_HAS_FURNITURE", $"building={entry.Module.Name} site={site.Id} children={children} action=skip");
+                continue;
+            }
+
+            OsLog.Info("SITE_COMPLETE", $"building={entry.Module.Name} site={site.Id} record={site.Record} pos={V(site.Position)}"
+                + $" rot={Q(site.Rotation)} floor={site.Floor} owner={site.Owner} town={site.Town}");
+            try
+            {
+                if (Furnish(world, site, entry)) _done.Add(site.Id);
+                else _failed.Add(site.Id);
+            }
+            catch (Exception e)
+            {
+                _failed.Add(site.Id);
+                entry.Fail("furnish", e);
+            }
+        }
+    }
+
+    BuildingEntry? Find(string record)
+    {
+        foreach (var b in _buildings)
+            if (b.Enabled && string.Equals(b.Module.Record, record, StringComparison.Ordinal)) return b;
+        return null;
+    }
+
+    static int CountChildren(World world, string id)
+    {
+        int n = 0;
+        foreach (var s in world.Buildings.All)
+            if (string.Equals(s.Parent, id, StringComparison.Ordinal)) n++;
+        return n;
+    }
+
+    bool Furnish(World world, BuildSite site, BuildingEntry entry)
+    {
+        var layout = entry.Layout!;
+        var module = entry.Module;
+        var names = layout.Pieces.Select(p => _data.Db.Find(p.Id)?.Name).ToArray();
+        var missing = layout.Pieces.Where((p, i) => names[i] is null && _data.Db.Find(p.Id) is null).Select(p => p.Index).ToArray();
+        if (missing.Length > 0)
+            OsLog.Error("FURN_RECORD_MISSING", $"building={module.Name} site={site.Id} indices={string.Join(',', missing)}");
+
+        var plan = OwnerPolicy.Make(names, module.SplitSeating);
+        OsLog.Info("FURN_PLAN", $"building={module.Name} site={site.Id} pieces={layout.Pieces.Count} split={module.SplitSeating}"
+            + $" shared={plan.Shared} shared_player={plan.SharedPlayer} shared_npc={plan.Shared - plan.SharedPlayer}"
+            + $" player_total={plan.Player} npc_total={plan.Npc} unclassified={plan.Unclassified}");
+        for (int i = 0; i < layout.Pieces.Count; i++)
+            if (plan.Kinds[i] == OwnerPolicy.Kind.Unclassified)
+                OsLog.Info("FURN_UNCLASSIFIED", $"building={module.Name} index={layout.Pieces[i].Index} id={layout.Pieces[i].Id}"
+                    + $" name={names[i] ?? "?"} default=NPC");
+
+        var plans = new List<PlannedBuilding>(layout.Pieces.Count);
+        foreach (var piece in layout.Pieces)
+        {
+            var (pos, rot) = FurnitureLayout.ToWorld(site.Position, site.Rotation, piece);
+            plans.Add(new PlannedBuilding(piece.Id, pos, rot, piece.Floor, site.Id, default, piece.Outside));
+        }
+
+        var placed = _construction.PlaceSites(world, plans, complete: true);
+        int ok = 0, refused = 0, ownerPlayer = 0, ownerNpc = 0;
+        for (int i = 0; i < placed.Length; i++)
+        {
+            var piece = layout.Pieces[i];
+            if (placed[i] is not { } child)
+            {
+                refused++;
+                OsLog.Error("FURN_REFUSED", $"building={module.Name} index={piece.Index} id={piece.Id} name={names[i] ?? "?"}"
+                    + $" target={V(plans[i].Position)} floor={piece.Floor} outside={piece.Outside}");
+                continue;
+            }
+
+            ok++;
+            bool player = plan.Owners[i] == FurnitureOwner.Player;
+            child.Owner = player ? world.Player.Faction : _npcFaction;
+            if (player) ownerPlayer++;
+            else ownerNpc++;
+            float error = Vector3.Distance(child.Position, plans[i].Position);
+            OsLog.Info("FURN_PLACED", $"building={module.Name} index={piece.Index} id={piece.Id} child={child.Id}"
+                + $" owner={(player ? "PLAYER" : "NPC")}({child.Owner}) floor={child.Floor}/{piece.Floor} outside={child.Outside}"
+                + $" parent_ok={string.Equals(child.Parent, site.Id, StringComparison.Ordinal)} pos={V(child.Position)} delta={error:F3}");
+        }
+
+        string verdict = refused == 0 ? "PASS" : "PARTIAL";
+        OsLog.Info("FURN_DONE", $"building={module.Name} site={site.Id} result={verdict} placed={ok}/{layout.Pieces.Count}"
+            + $" refused={refused} owner_player={ownerPlayer} owner_npc={ownerNpc}");
+        return ok > 0;
+    }
+
+    static string V(Vector3 v) => $"{v.X:F2},{v.Y:F2},{v.Z:F2}";
+    static string Q(Quaternion q) => $"{q.W:F4},{q.X:F4},{q.Y:F4},{q.Z:F4}";
+}

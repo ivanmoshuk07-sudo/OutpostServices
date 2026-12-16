@@ -1,0 +1,24 @@
+namespace OutpostServices.Core;
+
+/// <summary>
+/// One building of the mod. A module only describes its own building; the shared work (finding finished buildings, placing furniture,
+/// ownership, logging) is in Core. Core calls every module on its own inside try/catch, so a fault in one building switches off only
+/// that building (OS_MODULE_FAIL) and the others keep working.
+/// </summary>
+public interface IBuildingModule
+{
+    /// <summary>Short name for logs and the data folder (buildings/&lt;Name&gt;/).</summary>
+    string Name { get; }
+
+    /// <summary>The BUILDING record (KenshiShop.mod string id, kept so saves and research keep working).</summary>
+    string Record { get; }
+
+    /// <summary>Whether the building has furniture to place (the crematorium has none).</summary>
+    bool HasFurniture { get; }
+
+    /// <summary>
+    /// Whether seats and beds are shared 50/50 between the player and the NPC faction (bar and waystation, as in KenshiShop);
+    /// otherwise every piece belongs to the NPC faction.
+    /// </summary>
+    bool SplitSeating { get; }
+}

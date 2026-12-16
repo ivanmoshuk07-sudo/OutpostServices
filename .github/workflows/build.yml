@@ -1,0 +1,25 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Data checks
+        run: python tests/data_check.py
+      - name: Build
+        run: dotnet build src/OutpostServices.csproj -c Release
+      - name: Package
+        run: python tools/package.py src/bin/Release/net11.0/OutpostServices.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OutpostServices
+          path: dist/*.zip

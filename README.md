@@ -1,1 +1,23 @@
-# OutpostServices
+# OutpostServices 0.0.01-test1
+
+Kenshi mod for **Meitou** (0.32.x): services for the player's outpost — shops, bar, police, waystation, crematorium, run by NPC.
+A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of KenshiShop.mod, so research and buildings are the same.
+
+## 0.0.01 — buildings and furniture
+- 8 buildings of KenshiShop (records 100–107). When the player finishes one, the mod furnishes it once
+  (the same 456 pieces as KenshiShop; the crematorium has none).
+- Owners as in KenshiShop: seats and beds of the bar and the waystation 50/50 player/NPC, everything else the NPC faction
+  (`400-KenshiShop.mod`).
+- Log: Meitou `log.txt`, lines `mod OutpostServices: OS_*`.
+
+## Install
+Copy the `OutpostServices` folder into Meitou's `mods` folder and enable it. Do not enable KenshiShop in the same Meitou install
+(the same records).
+
+## Layout
+- `src/Core` — shared: entry, log, module loading, furniture system, owner rules.
+- `src/Buildings/<Building>` — one module per building: its record, its settings and `furniture.json`.
+- `tests` — data checks (`python3 tests/data_check.py [KenshiShop/scripts]`).
+- `tools` — `export_furniture.lua` (KenshiShop layouts → JSON), `package.py` (mod folder and zip).
+
+Licence: GPL-3.0.

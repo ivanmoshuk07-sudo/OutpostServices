@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- OutpostServices: Meitou code mod. Built against Meitou 0.32.0 (gameVersion in meitou.json). -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>OutpostServices</AssemblyName>
+    <RootNamespace>OutpostServices</RootNamespace>
+    <Version>0.0.1</Version>
+    <InformationalVersion>0.0.01-test1</InformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Meitou.References" Version="0.32.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Each building keeps its furniture layout beside its code; it is copied to the mod folder as buildings/<Building>/furniture.json. -->
+    <None Include="Buildings/*/furniture.json" CopyToOutputDirectory="PreserveNewest" Link="buildings/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
