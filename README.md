@@ -10,6 +10,10 @@ A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of Kensh
   (`400-KenshiShop.mod`).
 - Log: Meitou `log.txt`, lines `mod OutpostServices: OS_*`.
 
+## Test mode
+A `test_mode.txt` file in the mod folder (test archives `*_testmode.zip`) makes the research 200–207 level 1, 1 hour and free, and the
+buildings 100–107 cost 1 building material and build 100 times faster (in memory; the .mod is unchanged). Delete the file for normal play.
+
 ## Install
 Copy the `OutpostServices` folder into Meitou's `mods` folder and enable it. Do not enable KenshiShop in the same Meitou install
 (the same records).

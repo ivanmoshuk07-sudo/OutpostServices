@@ -6,14 +6,17 @@ using OutpostServices.Buildings;
 namespace OutpostServices.Core;
 
 /// <summary>Entry type (meitou.json "entry"): loads the building modules and registers the furniture system.</summary>
-public sealed class OutpostServicesMod : IMod
+public sealed class OutpostServicesMod : IMod, IModDataPhase
 {
     public const string Version = "0.0.01-test1";
+
+    /// <summary>Data phase: only the test mode's changes (none without test_mode.txt).</summary>
+    public void EditData(ModDataContext context) => TestMode.Apply(context);
 
     public void Initialize(ModContext context)
     {
         OsLog.Bind(context);
-        OsLog.Info("INIT", $"version={Version} folder={context.Folder}");
+        OsLog.Info("INIT", $"version={Version} folder={context.Folder} test_mode={TestMode.IsOn(context.Folder)}");
         var buildings = ModuleLoader.Load(context.Folder, AllBuildings.Modules);
         context.AddSystem("furniture", build =>
         {
