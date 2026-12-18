@@ -21,4 +21,7 @@ public interface IBuildingModule
     /// otherwise every piece belongs to the NPC faction.
     /// </summary>
     bool SplitSeating { get; }
+
+    /// <summary>The building's staff squads (NPC of the mod's faction); empty for none. 0.1.01-test4: only the bar.</summary>
+    IReadOnlyList<StaffSquad> Staff { get; }
 }

@@ -29,8 +29,11 @@ public sealed class FurnitureSystem : IWorldReady
     bool _ready;
     bool _firstScan = true;
 
-    public FurnitureSystem(ConstructionSystem construction, PopulationData data, IReadOnlyList<BuildingEntry> buildings)
+    readonly Staff? _staff;
+
+    public FurnitureSystem(ConstructionSystem construction, PopulationData data, IReadOnlyList<BuildingEntry> buildings, Staff? staff)
     {
+        _staff = staff;
         _construction = construction;
         _data = data;
         _buildings = buildings;
@@ -69,6 +72,7 @@ public sealed class FurnitureSystem : IWorldReady
                     // A building without furniture of the mod (the crematorium): nothing to place (test1 threw here); only the owner.
                     OsLog.Info("SITE_NO_FURNITURE", $"building={entry.Module.Name} site={site.Id} record={site.Record} action=owner-only");
                     _ownership.Apply(world, site, entry, _npcFaction, _firstScan ? "load" : "session");
+                    _staff?.Ensure(world, site, entry, _npcFaction, _firstScan ? "load" : "session");
                     _done.Add(site.Id);
                     changed = true;
                     continue;
@@ -80,6 +84,7 @@ public sealed class FurnitureSystem : IWorldReady
                     // Furnished before (this session or a saved game): the owners again, since Meitou loads every player-built site as the player's.
                     OsLog.Info("SITE_HAS_FURNITURE", $"building={entry.Module.Name} site={site.Id} children={children} action=owners");
                     _ownership.Apply(world, site, entry, _npcFaction, _firstScan ? "load" : "session");
+                    _staff?.Ensure(world, site, entry, _npcFaction, _firstScan ? "load" : "session");
                     _done.Add(site.Id);
                     changed = true;
                     continue;
@@ -104,6 +109,8 @@ public sealed class FurnitureSystem : IWorldReady
         }
 
         _firstScan = false;
+        try { _staff?.Watch(world); }
+        catch (Exception e) { OsLog.Error("STAFF_WATCH_FAIL", $"{e.GetType().Name}: {e.Message}"); }
         // As Meitou's property transfer: the published buildings are rebuilt after owners change.
         if (changed) world.Buildings.Changed();
     }
@@ -142,6 +149,7 @@ public sealed class FurnitureSystem : IWorldReady
             try
             {
                 _ownership.Apply(world, site, pending.Entry, _npcFaction, "build");
+                _staff?.Ensure(world, site, pending.Entry, _npcFaction, "build");
                 changed = true;
             }
             catch (Exception e)

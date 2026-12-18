@@ -9,4 +9,5 @@ public sealed class CrematoriumModule : IBuildingModule
     public string Record => "106-KenshiShop.mod";
     public bool HasFurniture => false;
     public bool SplitSeating => false;
+    public IReadOnlyList<StaffSquad> Staff { get; } = [];
 }

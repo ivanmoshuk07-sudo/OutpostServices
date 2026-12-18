@@ -9,4 +9,5 @@ public sealed class RoboticsModule : IBuildingModule
     public string Record => "104-KenshiShop.mod";
     public bool HasFurniture => true;
     public bool SplitSeating => false;
+    public IReadOnlyList<StaffSquad> Staff { get; } = [];
 }

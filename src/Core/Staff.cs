@@ -1,0 +1,142 @@
+using System.Numerics;
+using Meitou.Simulation;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Population;
+
+namespace OutpostServices.Core;
+
+/// <summary>One squad of a building's staff: a role and its SQUAD_TEMPLATE (KenshiShop's; the template decides the members and the AI package).</summary>
+public sealed record StaffSquad(string Role, string Template);
+
+/// <summary>
+/// The staff of the mod's buildings, NPC squads of the mod's faction as in KenshiShop (author 17-18.12: no squads of the player's faction).
+/// Meitou's only way to add an NPC squad is <see cref="PopulationSystem.SpawnPlatoon(World, int, string, int, Vector2, float, float, long, int)"/>,
+/// which needs a home town site, so the nearest town site with a faction is given (logged). Each platoon is tagged "site|role" under the mod's id,
+/// saved with it, and found again after a load, so a building gets each role once.
+/// Logging is light (author 18.12): spawns, finds and failures; a squad's change between near / away / unloaded; one summary line per squad each
+/// game hour.
+/// </summary>
+public sealed class Staff
+{
+    const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 25f;
+
+    readonly string _modId;
+    readonly PopulationSystem _population;
+    readonly Dictionary<int, string> _state = [];
+    readonly HashSet<string> _checked = new(StringComparer.Ordinal);
+    int _lastHour = -1;
+
+    public Staff(string modId, PopulationSystem population)
+    {
+        _modId = modId;
+        _population = population;
+    }
+
+    /// <summary>Gives the building each staff role it lacks (spawned once; a role whose tagged platoon exists is only noted).</summary>
+    public void Ensure(World world, BuildSite site, BuildingEntry entry, int npcFaction, string reason)
+    {
+        foreach (var squad in entry.Module.Staff)
+        {
+            string tag = site.Id + "|" + squad.Role;
+            if (world.Platoons.FindByTag(_modId, tag) is { } existing)
+            {
+                if (_checked.Add(tag))
+                    OsLog.Info("STAFF_FOUND", $"building={entry.Module.Name} site={site.Id} role={squad.Role} platoon={existing.Id}"
+                        + $" template={existing.TemplateId} faction={existing.Faction} reason={reason}");
+                continue;
+            }
+
+            var around = new Vector2(site.Position.X, site.Position.Z);
+            var (home, homeName, homeDistance) = NearestTown(around);
+            if (home < 0)
+            {
+                OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} role={squad.Role} reason=no-town-site");
+                continue;
+            }
+
+            int id = _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax);
+            if (id < 0 || world.Platoons.Find(id) is not { } platoon)
+            {
+                OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
+                    + $" home={home} ({homeName}) result={id}");
+                continue;
+            }
+
+            platoon.ModTags[_modId] = tag;
+            _checked.Add(tag);
+            OsLog.Info("STAFF_SPAWN", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
+                + $" platoon={id} faction={platoon.Faction} home_site={home} ({homeName}, {homeDistance:F0} away)"
+                + $" package={platoon.Package ?? "-"} at={platoon.Position.X:F0},{platoon.Position.Y:F0} reason={reason}");
+        }
+    }
+
+    /// <summary>Notes where the staff is: a change of near / away / unloaded, and a summary each game hour.</summary>
+    public void Watch(World world)
+    {
+        int hour = (int)Math.Floor(world.GameHours);
+        bool summary = hour != _lastHour;
+        _lastHour = hour;
+        foreach (var platoon in world.Platoons.All)
+        {
+            if (!platoon.ModTags.TryGetValue(_modId, out var tag)) continue;
+
+            string siteId = tag.Split('|')[0];
+            if (world.Buildings.Find(siteId) is not { } site) continue;
+
+            var (state, distance, members, alive) = Where(world, platoon, site);
+            if (!_state.TryGetValue(platoon.Id, out var before) || before != state)
+            {
+                _state[platoon.Id] = state;
+                OsLog.Info("STAFF_STATE", $"tag={tag} platoon={platoon.Id} {before ?? "new"}->{state} distance={distance:F0}"
+                    + $" members={alive}/{members} package={platoon.Package ?? "-"}");
+            }
+            else if (summary)
+            {
+                OsLog.Info("STAFF_HOUR", $"tag={tag} platoon={platoon.Id} state={state} distance={distance:F0} members={alive}/{members}"
+                    + $" package={platoon.Package ?? "-"} hour={hour}");
+            }
+        }
+    }
+
+    /// <summary>Near the building, away from it, or unloaded (then the platoon's own position); distance of the nearest living member.</summary>
+    static (string State, float Distance, int Members, int Alive) Where(World world, Platoon platoon, BuildSite site)
+    {
+        var at = new Vector2(site.Position.X, site.Position.Z);
+        if (platoon.SquadId < 0 || world.Squads.Find(platoon.SquadId) is not { } squad)
+            return ("unloaded", Vector2.Distance(platoon.Position, at), 0, 0);
+
+        float best = float.MaxValue;
+        int alive = 0;
+        foreach (var member in squad.Members)
+        {
+            if (!world.Characters.TryResolveNext(member, out int slot) || !world.Characters.Next[slot].Alive) continue;
+            alive++;
+            var p = world.Characters.Next[slot].Position;
+            best = Math.Min(best, Vector2.Distance(new Vector2(p.X, p.Z), at));
+        }
+
+        if (alive == 0) return ("dead", 0, squad.Members.Count, 0);
+        return (best <= NearDistance ? "near" : "away", best, squad.Members.Count, alive);
+    }
+
+    (int Site, string Name, float Distance) NearestTown(Vector2 at)
+    {
+        var data = _population.Data;
+        int best = -1;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < data.Sites.Count; i++)
+        {
+            if (data.FactionOfSite(i) < 0) continue;
+            var p = data.Sites[i].Position;
+            float d = Vector2.Distance(new Vector2(p.X, p.Z), at);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                best = i;
+            }
+        }
+
+        return best < 0 ? (-1, "", 0) : (best, data.Sites[best].Town.Name, bestDistance);
+    }
+}
