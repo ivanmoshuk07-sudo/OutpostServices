@@ -23,6 +23,8 @@ public sealed class FurnitureSystem : IWorldReady
     readonly HashSet<string> _done = [];
     readonly HashSet<string> _failed = [];
     readonly Ownership _ownership;
+    readonly Dictionary<string, PendingOwners> _pendingOwners = new(StringComparer.Ordinal);
+    const int MaxOwnerWait = 30;
     int _npcFaction = -1;
     bool _ready;
     bool _firstScan = true;
@@ -49,7 +51,9 @@ public sealed class FurnitureSystem : IWorldReady
 
     public void SlowWorld(World world)
     {
-        if (!_ready || world.Tick % ScanTicks != 0 || _npcFaction < 0 || world.Player.Faction < 0) return;
+        if (!_ready || _npcFaction < 0 || world.Player.Faction < 0) return;
+        if (_pendingOwners.Count > 0) PendingOwnersStep(world);
+        if (world.Tick % ScanTicks != 0) return;
 
         bool changed = false;
         foreach (var site in world.Buildings.All.ToArray())
@@ -85,9 +89,10 @@ public sealed class FurnitureSystem : IWorldReady
                     + $" rot={Q(site.Rotation)} floor={site.Floor} owner={site.Owner} town={site.Town}");
                 if (Furnish(world, site, entry))
                 {
-                    _ownership.Apply(world, site, entry, _npcFaction, "build");
+                    // Owners wait for Meitou to make the storages: ProductionSystem.Sync makes a machine (a storage's contents) only for a
+                    // site of the player's faction, so giving the pieces to the NPC at once left them without storage (test3, 18.12).
+                    _pendingOwners[site.Id] = new PendingOwners(entry, world.Tick, -1);
                     _done.Add(site.Id);
-                    changed = true;
                 }
                 else _failed.Add(site.Id);
             }
@@ -102,6 +107,53 @@ public sealed class FurnitureSystem : IWorldReady
         // As Meitou's property transfer: the published buildings are rebuilt after owners change.
         if (changed) world.Buildings.Changed();
     }
+
+    /// <summary>
+    /// Newly furnished buildings whose owners wait until Meitou has made their storages: each tick the machines of the children are counted, and
+    /// the owners are given once the count is above 0 and the same as the tick before (Meitou has finished), or after <see cref="MaxOwnerWait"/>
+    /// ticks whatever the count.
+    /// </summary>
+    void PendingOwnersStep(World world)
+    {
+        bool changed = false;
+        foreach (var (id, pending) in _pendingOwners.ToArray())
+        {
+            if (world.Buildings.Find(id) is not { } site)
+            {
+                _pendingOwners.Remove(id);
+                continue;
+            }
+
+            int machines = 0;
+            foreach (var child in world.Buildings.All)
+                if (string.Equals(child.Parent, id, StringComparison.Ordinal) && world.Machines.Find(child.Id) is not null) machines++;
+
+            long waited = world.Tick - pending.PlacedTick;
+            bool settled = machines > 0 && machines == pending.LastMachines;
+            if (!settled && waited < MaxOwnerWait)
+            {
+                _pendingOwners[id] = pending with { LastMachines = machines };
+                continue;
+            }
+
+            _pendingOwners.Remove(id);
+            OsLog.Info("OWNER_WAIT_DONE", $"building={pending.Entry.Module.Name} site={id} ticks={waited} machines={machines}"
+                + $" reason={(settled ? "storages-ready" : "timeout")}");
+            try
+            {
+                _ownership.Apply(world, site, pending.Entry, _npcFaction, "build");
+                changed = true;
+            }
+            catch (Exception e)
+            {
+                pending.Entry.Fail("owners", e);
+            }
+        }
+
+        if (changed) world.Buildings.Changed();
+    }
+
+    sealed record PendingOwners(BuildingEntry Entry, long PlacedTick, int LastMachines);
 
     BuildingEntry? Find(string record)
     {
