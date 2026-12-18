@@ -52,6 +52,13 @@ public sealed class FurnitureSystem : IWorldReady
             if (!site.Complete || site.Dismantling || site.Destroyed || site.Ruined) continue;
             if (_done.Contains(site.Id) || _failed.Contains(site.Id)) continue;
             if (Find(site.Record) is not { } entry) continue;
+            if (entry.Layout is null)
+            {
+                // A building without furniture of the mod (the crematorium): nothing to place (test1 threw here).
+                _done.Add(site.Id);
+                OsLog.Info("SITE_NO_FURNITURE", $"building={entry.Module.Name} site={site.Id} record={site.Record} action=skip");
+                continue;
+            }
 
             int children = CountChildren(world, site.Id);
             if (children > 0)
