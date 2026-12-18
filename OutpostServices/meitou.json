@@ -3,7 +3,7 @@
   "id": "OutpostServices",
   "apiVersion": 3,
   "version": "0.1.1-test3",
-  "gameVersion": ">=0.33.0 <0.34.0",
+  "gameVersion": ">=0.35.0 <0.36.0",
   "assemblies": ["OutpostServices.dll"],
   "entry": "OutpostServices.Core.OutpostServicesMod",
 }

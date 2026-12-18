@@ -1,6 +1,6 @@
 # OutpostServices 0.1.01-test3
 
-Kenshi mod for **Meitou** (0.32.x): services for the player's outpost — shops, bar, police, waystation, crematorium, run by NPC.
+Kenshi mod for **Meitou** (0.35.x): services for the player's outpost — shops, bar, police, waystation, crematorium, run by NPC.
 A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of KenshiShop.mod, so research and buildings are the same.
 
 ## 0.0.01 — buildings and furniture
