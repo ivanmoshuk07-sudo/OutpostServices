@@ -1,4 +1,4 @@
-# OutpostServices 0.0.01-test2
+# OutpostServices 0.1.01-test3
 
 Kenshi mod for **Meitou** (0.32.x): services for the player's outpost — shops, bar, police, waystation, crematorium, run by NPC.
 A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of KenshiShop.mod, so research and buildings are the same.
@@ -9,6 +9,10 @@ A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of Kensh
 - Owners as in KenshiShop: seats and beds of the bar and the waystation 50/50 player/NPC, everything else the NPC faction
   (`400-KenshiShop.mod`).
 - Log: Meitou `log.txt`, lines `mod OutpostServices: OS_*`.
+
+## 0.1.01 — owners (test3)
+- The building belongs to the NPC faction, its furniture as above. Meitou loads every player-built site as the player's, so the mod gives
+  the owners again once per session for every finished building (after a load too). Log: `OS_OWNER_APPLY`, `OS_OWNER_UNMATCHED`.
 
 ## Test mode
 A `test_mode.txt` file in the mod folder (test archives `*_testmode.zip`) makes the research 200–207 level 1, 1 hour and free, and the

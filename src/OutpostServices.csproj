@@ -6,8 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>OutpostServices</AssemblyName>
     <RootNamespace>OutpostServices</RootNamespace>
-    <Version>0.0.1</Version>
-    <InformationalVersion>0.0.01-test2</InformationalVersion>
+    <Version>0.1.1</Version>
+    <InformationalVersion>0.1.01-test3</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Meitou.References" Version="0.33.0" />

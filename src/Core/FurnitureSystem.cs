@@ -9,7 +9,8 @@ namespace OutpostServices.Core;
 /// Finds the mod's buildings the player has finished and furnishes each once, as KenshiShop did after construction.
 /// Meitou has no "construction complete" event, so the system looks at the player's sites every <see cref="ScanTicks"/> ticks
 /// (2 s at 30 ticks a second) in the serial SlowWorld step, where <see cref="ConstructionSystem.PlaceSites"/> may be called.
-/// A finished building with any child site already (furniture placed before, by the mod or the player) is left alone.
+/// A finished building with any child site already (furniture placed before, by the mod or the player) gets no new furniture, only its owners
+/// again (<see cref="Ownership"/>), once per session.
 /// </summary>
 public sealed class FurnitureSystem : IWorldReady
 {
@@ -21,14 +22,17 @@ public sealed class FurnitureSystem : IWorldReady
     readonly IReadOnlyList<BuildingEntry> _buildings;
     readonly HashSet<string> _done = [];
     readonly HashSet<string> _failed = [];
+    readonly Ownership _ownership;
     int _npcFaction = -1;
     bool _ready;
+    bool _firstScan = true;
 
     public FurnitureSystem(ConstructionSystem construction, PopulationData data, IReadOnlyList<BuildingEntry> buildings)
     {
         _construction = construction;
         _data = data;
         _buildings = buildings;
+        _ownership = new Ownership(data);
     }
 
     public void Ready(World world, bool fromSave)
@@ -47,40 +51,56 @@ public sealed class FurnitureSystem : IWorldReady
     {
         if (!_ready || world.Tick % ScanTicks != 0 || _npcFaction < 0 || world.Player.Faction < 0) return;
 
+        bool changed = false;
         foreach (var site in world.Buildings.All.ToArray())
         {
             if (!site.Complete || site.Dismantling || site.Destroyed || site.Ruined) continue;
             if (_done.Contains(site.Id) || _failed.Contains(site.Id)) continue;
             if (Find(site.Record) is not { } entry) continue;
-            if (entry.Layout is null)
-            {
-                // A building without furniture of the mod (the crematorium): nothing to place (test1 threw here).
-                _done.Add(site.Id);
-                OsLog.Info("SITE_NO_FURNITURE", $"building={entry.Module.Name} site={site.Id} record={site.Record} action=skip");
-                continue;
-            }
 
-            int children = CountChildren(world, site.Id);
-            if (children > 0)
-            {
-                _done.Add(site.Id);
-                OsLog.Info("SITE_HAS_FURNITURE", $"building={entry.Module.Name} site={site.Id} children={children} action=skip");
-                continue;
-            }
-
-            OsLog.Info("SITE_COMPLETE", $"building={entry.Module.Name} site={site.Id} record={site.Record} pos={V(site.Position)}"
-                + $" rot={Q(site.Rotation)} floor={site.Floor} owner={site.Owner} town={site.Town}");
             try
             {
-                if (Furnish(world, site, entry)) _done.Add(site.Id);
+                if (entry.Layout is null)
+                {
+                    // A building without furniture of the mod (the crematorium): nothing to place (test1 threw here); only the owner.
+                    OsLog.Info("SITE_NO_FURNITURE", $"building={entry.Module.Name} site={site.Id} record={site.Record} action=owner-only");
+                    _ownership.Apply(world, site, entry, _npcFaction, _firstScan ? "load" : "session");
+                    _done.Add(site.Id);
+                    changed = true;
+                    continue;
+                }
+
+                int children = CountChildren(world, site.Id);
+                if (children > 0)
+                {
+                    // Furnished before (this session or a saved game): the owners again, since Meitou loads every player-built site as the player's.
+                    OsLog.Info("SITE_HAS_FURNITURE", $"building={entry.Module.Name} site={site.Id} children={children} action=owners");
+                    _ownership.Apply(world, site, entry, _npcFaction, _firstScan ? "load" : "session");
+                    _done.Add(site.Id);
+                    changed = true;
+                    continue;
+                }
+
+                OsLog.Info("SITE_COMPLETE", $"building={entry.Module.Name} site={site.Id} record={site.Record} pos={V(site.Position)}"
+                    + $" rot={Q(site.Rotation)} floor={site.Floor} owner={site.Owner} town={site.Town}");
+                if (Furnish(world, site, entry))
+                {
+                    _ownership.Apply(world, site, entry, _npcFaction, "build");
+                    _done.Add(site.Id);
+                    changed = true;
+                }
                 else _failed.Add(site.Id);
             }
             catch (Exception e)
             {
                 _failed.Add(site.Id);
-                entry.Fail("furnish", e);
+                entry.Fail("furnish/owners", e);
             }
         }
+
+        _firstScan = false;
+        // As Meitou's property transfer: the published buildings are rebuilt after owners change.
+        if (changed) world.Buildings.Changed();
     }
 
     BuildingEntry? Find(string record)
@@ -124,7 +144,7 @@ public sealed class FurnitureSystem : IWorldReady
         }
 
         var placed = _construction.PlaceSites(world, plans, complete: true);
-        int ok = 0, refused = 0, ownerPlayer = 0, ownerNpc = 0;
+        int ok = 0, refused = 0, planPlayer = 0, planNpc = 0;
         for (int i = 0; i < placed.Length; i++)
         {
             var piece = layout.Pieces[i];
@@ -138,18 +158,17 @@ public sealed class FurnitureSystem : IWorldReady
 
             ok++;
             bool player = plan.Owners[i] == FurnitureOwner.Player;
-            child.Owner = player ? world.Player.Faction : _npcFaction;
-            if (player) ownerPlayer++;
-            else ownerNpc++;
+            if (player) planPlayer++;
+            else planNpc++;
             float error = Vector3.Distance(child.Position, plans[i].Position);
             OsLog.Info("FURN_PLACED", $"building={module.Name} index={piece.Index} id={piece.Id} child={child.Id}"
-                + $" owner={(player ? "PLAYER" : "NPC")}({child.Owner}) floor={child.Floor}/{piece.Floor} outside={child.Outside}"
+                + $" plan={(player ? "PLAYER" : "NPC")} floor={child.Floor}/{piece.Floor} outside={child.Outside}"
                 + $" parent_ok={string.Equals(child.Parent, site.Id, StringComparison.Ordinal)} pos={V(child.Position)} delta={error:F3}");
         }
 
         string verdict = refused == 0 ? "PASS" : "PARTIAL";
         OsLog.Info("FURN_DONE", $"building={module.Name} site={site.Id} result={verdict} placed={ok}/{layout.Pieces.Count}"
-            + $" refused={refused} owner_player={ownerPlayer} owner_npc={ownerNpc}");
+            + $" refused={refused} plan_player={planPlayer} plan_npc={planNpc} (owners: OS_OWNER_APPLY)");
         return ok > 0;
     }
 
