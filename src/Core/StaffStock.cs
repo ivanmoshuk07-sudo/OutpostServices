@@ -17,7 +17,12 @@ namespace OutpostServices.Core;
 public static class StaffStock
 {
     static readonly MethodInfo? Index = typeof(FixtureRegistry).GetMethod("IndexBuilding", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    static readonly MethodInfo? Remove = typeof(FixtureRegistry).GetMethod("RemoveBuilding", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
     static readonly HashSet<string> Registered = new(StringComparer.Ordinal);
+    // test19 (author 18.12): the bindings are checked once 2 seconds (60 ticks) after they are made, then once a game day.
+    const int FirstCheckTicks = 60;
+    const double CheckEveryHours = 24;
+    static readonly Dictionary<string, (long Tick, double Hours)> Due = new(StringComparer.Ordinal);
 
     /// <summary>The home with the building's NPC storages as stock containers; the same home when it has them, or when no storage has a machine yet.</summary>
     public static StaffHome.Built Ensure(World world, BuildSite site, StaffHome.Built built, int faction, string building)
@@ -65,10 +70,58 @@ public static class StaffStock
 
             Index.Invoke(world.Fixtures, [key, fixtures]);
             Registered.Add(key);
+            Due[key] = (world.Tick + FirstCheckTicks, double.NaN);
         }
 
         OsLog.Info("STOCK_HOME", $"building={building} site={site.Id} boxes={town.Count} registered={fixtures.Count} player_storages_skipped={skipped}");
         return built with { Home = built.Home with { Fixtures = town } };
+    }
+
+    /// <summary>
+    /// test19 (log 23:18: 323 goods at the registration after a load, 0 by tick 60 with nothing done by the mod, while the storages held them in the
+    /// game): checks that each stock fixture's Contents is still its machine's storage, once 2 seconds after the registration and then once a game
+    /// day; when one is not, the building's fixtures are made again over the machines' storages now (Meitou's internal RemoveBuilding, then
+    /// IndexBuilding). OS_STOCK_CHECK, OS_STOCK_REBIND.
+    /// </summary>
+    public static void Check(World world, BuildSite site, TownBuilding home, string building)
+    {
+        string key = site.Id + "@os_stock";
+        if (home.Fixtures.Count == 0 || !Due.TryGetValue(key, out var due)) return;
+        bool firstDue = double.IsNaN(due.Hours);
+        if (firstDue ? world.Tick < due.Tick : world.GameHours < due.Hours) return;
+        Due[key] = (0, world.GameHours + CheckEveryHours);
+
+        int stale = 0, fixtureGoods = 0, machineGoods = 0;
+        var fresh = new List<Fixture>();
+        foreach (var tf in home.Fixtures)
+        {
+            string child = tf.Id[..^"@os_stock".Length];
+            var storage = world.Machines.Find(child)?.Storage;
+            var fx = world.Fixtures.Find(tf.Id);
+            fixtureGoods += fx?.Contents?.Items.Count ?? 0;
+            machineGoods += storage?.Items.Count ?? 0;
+            if (storage is null) continue;
+            if (fx is null || !ReferenceEquals(fx.Contents, storage)) stale++;
+            var at = world.Buildings.Find(child);
+            fresh.Add(new Fixture
+            {
+                Id = tf.Id, Building = key, Kind = FixtureKind.Container, RecordId = tf.RecordId, Owner = at?.Owner ?? fx?.Owner ?? -1,
+                Position = tf.Position, Yaw = tf.Yaw, Contents = storage, Function = TownBuildings.GeneralStorageFunction,
+            });
+        }
+
+        OsLog.Info("STOCK_CHECK", $"building={building} home={home.Key} boxes={home.Fixtures.Count} stale={stale} trader_sees={fixtureGoods}"
+            + $" in_storages={machineGoods} tick={world.Tick} hours={world.GameHours:F2} next_hours={world.GameHours + CheckEveryHours:F2}");
+        if (stale == 0) return;
+        if (Remove is null || Index is null)
+        {
+            OsLog.Error("STOCK_REBIND", $"building={building} reason=no-RemoveBuilding/IndexBuilding (Meitou changed)");
+            return;
+        }
+
+        Remove.Invoke(world.Fixtures, [world, key]);
+        Index.Invoke(world.Fixtures, [key, fresh]);
+        OsLog.Info("STOCK_REBIND", $"building={building} home={home.Key} stale={stale} rebound={fresh.Count} goods={machineGoods}");
     }
 
     /// <summary>

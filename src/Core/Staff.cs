@@ -182,6 +182,7 @@ public sealed class Staff
         Supply(world, squad, known);
         if (known.Squad.Role == "trader")
         {
+            StaffStock.Check(world, site, home, known.Entry.Module.Name);
             StaffStock.WatchGoods(world, home, known.Entry.Module.Name);
             StaffStock.Reset(world, squad, home, known.Entry.Module.Name);
             StaffStock.Watch(world, squad, known.Entry.Module.Name);
