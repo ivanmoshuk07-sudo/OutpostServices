@@ -161,6 +161,11 @@ public sealed class Staff
         return (site, known.Entry, hired, next, platoon.Faction);
     }
 
+    readonly HashSet<CharacterId> _members = [];
+
+    /// <summary>Whether the character was one of the staff at the last check (test29: the health filter's quick test).</summary>
+    public bool IsMember(CharacterId id) => _members.Contains(id);
+
     /// <summary>The staff member's building and role for a log line (test28); null for anyone else. Reads only.</summary>
     public string? Who(World world, CharacterId id, int platoonHint = -1)
     {
@@ -466,6 +471,8 @@ public sealed class Staff
             if (world.Buildings.Find(siteId) is not { } site) continue;
 
             Settle(world, platoon);
+            if (platoon.SquadId >= 0 && world.Squads.Find(platoon.SquadId) is { } staffSquad)
+                foreach (var m in staffSquad.Members) _members.Add(m);
 
             var (state, distance, members, alive) = Where(world, platoon, site);
             _state.TryGetValue(platoon.Id, out var before);

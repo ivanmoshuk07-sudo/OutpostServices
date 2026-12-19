@@ -9,12 +9,16 @@ namespace OutpostServices.Core;
 /// member's death (ICharacterDeathObserver) or lost limb (ILimbObserver) the body's parts are noted (flesh, stun, bandage, splint); within a tick
 /// the mod sends Meitou's DebugResuscitate (a death: health, blood and hunger back, platoon kept) or DebugHeal with limbs (a lost limb: the limb
 /// back, health back), then puts the noted parts back, except that a part past death (flesh at or below minus its maximum) or the lost limb comes
-/// back at half its maximum below zero, so the character lies knocked out and heals as usual. Blood and hunger stay restored. The cut limb's item
+/// back at -98 % of its maximum, so the character lies knocked out and heals as usual. test29: a part does not go below -98 % (flesh - stun) at all (HealthChanged). Blood and hunger stay restored. The cut limb's item
 /// stays on the ground (author). Logged: OS_STAFF_REVIVE, OS_STAFF_LIMB, OS_STAFF_RESTORE.
 /// </summary>
 public sealed class StaffRevive(Action<SimCommand> enqueue, Func<long> tick)
 {
-    const float BackAt = -0.5f;
+    /// <summary>
+    /// test29 (author 19.12): a staff member's part does not go below this share of its maximum, counted as the engine counts death
+    /// (flesh - stun, MedicalState.Hits: dead below minus the maximum), with 2 % kept in reserve; a part past it after a death comes back here.
+    /// </summary>
+    const float Floor = -0.98f;
     const int WaitTicks = 2;
     const int GiveUpTicks = 120;
 
@@ -31,6 +35,29 @@ public sealed class StaffRevive(Action<SimCommand> enqueue, Func<long> tick)
     }
 
     readonly Dictionary<CharacterId, Pending> _pending = [];
+    readonly HashSet<(CharacterId Id, int Part)> _low = [];
+
+    /// <summary>
+    /// test29: a staff member's part went below the floor (the health change observer; the engine tells only changes): lifted at the next step.
+    /// </summary>
+    public void Low(CharacterId id, int part) => _low.Add((id, part));
+
+    /// <summary>The part's value as the engine counts death against its maximum.</summary>
+    public static bool BelowFloor(HealthPart p) => p.Flesh - p.Stun < Floor * p.MaxHp;
+
+    /// <summary>Lifts the noted parts to the floor (only parts the engine reported, only while alive). Not logged per part.</summary>
+    void LiftLow(World world)
+    {
+        foreach (var (id, index) in _low)
+        {
+            if (_pending.ContainsKey(id) || !world.Characters.TryResolveNext(id, out int slot)
+                || world.Characters.Cold(slot)?.Medical is not { Dead: false } medical || (uint)index >= (uint)medical.Parts.Count) continue;
+            var p = medical.Parts[index];
+            if (BelowFloor(p)) p.Flesh = Floor * p.MaxHp + p.Stun;
+        }
+
+        _low.Clear();
+    }
 
     static List<PartState> Note(MedicalState medical, int lostPart)
     {
@@ -38,7 +65,8 @@ public sealed class StaffRevive(Action<SimCommand> enqueue, Func<long> tick)
         for (int i = 0; i < medical.Parts.Count; i++)
         {
             var p = medical.Parts[i];
-            list.Add(new PartState(p.Flesh, p.Stun, p.Bandage, p.Rig, p.Flesh <= -p.MaxHp || i == lostPart));
+            // test29: past the floor counted as the engine counts death (test28 counted flesh alone and revived into a death loop, log 10:32).
+            list.Add(new PartState(p.Flesh, p.Stun, p.Bandage, p.Rig, p.Flesh - p.Stun < Floor * p.MaxHp || i == lostPart));
         }
 
         return list;
@@ -72,6 +100,7 @@ public sealed class StaffRevive(Action<SimCommand> enqueue, Func<long> tick)
     /// <summary>Each tick (serial): sends the command, then puts the noted parts back once it has acted.</summary>
     public void Step(World world)
     {
+        if (_low.Count > 0) LiftLow(world);
         if (_pending.Count == 0) return;
         foreach (var p in _pending.Values.ToArray())
         {
@@ -110,19 +139,23 @@ public sealed class StaffRevive(Action<SimCommand> enqueue, Func<long> tick)
                 var was = p.Parts[i];
                 if (was.Fatal)
                 {
-                    part.Flesh = BackAt * part.MaxHp;
+                    part.Flesh = Floor * part.MaxHp;
+                    part.Stun = 0;
                     back.Add(part.Template.StringId);
                 }
-                else part.Flesh = MathF.Min(was.Flesh, part.MaxHp);
+                else
+                {
+                    part.Flesh = MathF.Min(was.Flesh, part.MaxHp);
+                    part.Stun = was.Stun;
+                }
 
-                part.Stun = was.Stun;
                 part.Bandage = was.Bandage;
                 part.Rig = was.Rig;
             }
 
             if (p.Death) enqueue(new DebugKnockOut([p.Id], 10f) { Tick = tick() });
             _pending.Remove(p.Id);
-            OsLog.Info("STAFF_RESTORE", $"{p.Who} char={p.Id} kind={(p.Death ? "revive" : "limb")} parts={p.Parts.Count} back_at_half={string.Join(",", back)}"
+            OsLog.Info("STAFF_RESTORE", $"{p.Who} char={p.Id} kind={(p.Death ? "revive" : "limb")} parts={p.Parts.Count} back_at_floor={string.Join(",", back)}"
                 + $" ticks={world.Tick - p.SentTick}");
         }
     }

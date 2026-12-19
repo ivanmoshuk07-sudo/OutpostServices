@@ -12,7 +12,7 @@ namespace OutpostServices.Core;
 /// A finished building with any child site already (furniture placed before, by the mod or the player) gets no new furniture, only its owners
 /// again (<see cref="Ownership"/>), once per session.
 /// </summary>
-public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICharacterDeathObserver, Meitou.Simulation.Bodies.ILimbObserver
+public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICharacterDeathObserver, Meitou.Simulation.Bodies.ILimbObserver, Meitou.Simulation.Bodies.IHealthChangeObserver
 {
     public const string NpcFactionId = "400-KenshiShop.mod";
     const int ScanTicks = 60;
@@ -64,6 +64,17 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICha
     {
         if (_staff is null || !change.Lost || _staff.Who(world, change.Character) is not { } who) return;
         _staff.Revive.LimbLost(world, change, who);
+    }
+
+    /// <summary>test29: a staff member's part that went below the floor is lifted at the next step (StaffRevive).</summary>
+    public void HealthChanged(World world, in Meitou.Simulation.Bodies.HealthChange change)
+    {
+        if (_staff is null || change.Part < 0 || change.After >= change.Before) return;
+        if (change.Value is not (Meitou.Simulation.Bodies.HealthValue.Flesh or Meitou.Simulation.Bodies.HealthValue.Stun)) return;
+        if (!_staff.IsMember(change.Character)) return;
+        if (!world.Characters.TryResolveNext(change.Character, out int slot) || world.Characters.Cold(slot)?.Medical is not { Dead: false } medical
+            || (uint)change.Part >= (uint)medical.Parts.Count || !StaffRevive.BelowFloor(medical.Parts[change.Part])) return;
+        _staff.Revive.Low(change.Character, change.Part);
     }
 
     public void SlowWorld(World world)
