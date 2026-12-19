@@ -179,6 +179,7 @@ public sealed class Staff
             }
         }
 
+        Town(world, site, squad, known);
         Supply(world, squad, known);
         if (known.Squad.Role == "trader")
         {
@@ -216,6 +217,33 @@ public sealed class Staff
                 _enqueue(new Meitou.Simulation.Scripting.ScriptGiveItems(member, record, 1, KitQuality) { Tick = _tick() });
                 OsLog.Info("STAFF_KIT", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} slot={slot} gave={label} ({record})");
             }
+        }
+    }
+
+    readonly Dictionary<int, int> _towned = [];
+
+    /// <summary>
+    /// test21 (author 19.12): the staff's town for the AI is the player town the building stands in (Blackboard.Town -1, Outpost = its number), as
+    /// Meitou does for an autonomous player squad's player-built home (SquadAutonomy.Settle), in place of the far NPC town the spawn needed. Read by
+    /// 36 Patrolling town (SquadTown.Of: PlayerTown) and by 144's home circle (AggroSystem.Territory: none for a player town, so it attacks on
+    /// sight, not only round the far town). Derived, not saved: set again whenever the board differs (a load, a squad loaded again). OS_STAFF_TOWN.
+    /// </summary>
+    void Town(World world, BuildSite site, Squad squad, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
+    {
+        if (squad.Ai is not { } board || site.Town <= 0) return;
+        if (board.Town == -1 && board.Outpost == site.Town) return;
+
+        int was = board.Town;
+        int wasOutpost = board.Outpost;
+        board.Town = -1;
+        board.Outpost = site.Town;
+        board.Touch();
+        if (!_towned.TryGetValue(squad.Id, out int last) || last != site.Town)
+        {
+            _towned[squad.Id] = site.Town;
+            string name = world.Buildings.FindTown(site.Town)?.Name ?? "?";
+            OsLog.Info("STAFF_TOWN", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} town={was} outpost={wasOutpost}"
+                + $" -> player_town={site.Town} \"{name}\"");
         }
     }
 
