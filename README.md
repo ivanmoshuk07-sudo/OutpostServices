@@ -1,4 +1,4 @@
-# OutpostServices 0.1.01-test15
+# OutpostServices 0.1.01-test16
 
 Kenshi mod for **Meitou** (0.36.x): services for the player's outpost — shops, bar, police, waystation, crematorium, run by NPC.
 A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of KenshiShop.mod, so research and buildings are the same.
@@ -24,7 +24,7 @@ A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of Kensh
 - Staff platoons are held by the mod (`HoldPlatoon`: no trips to the home town Meitou made them take), get KenshiShop's RoleAI packages
   and a home: the building as a town building with the vanilla layout's shopkeeper / general / guard nodes
   (`buildings/<Building>/posts.json`, from KenshiShop PostData), its beds and seats. Log: `OS_STAFF_HOLD`, `OS_STAFF_HOME_BUILT`, `OS_STAFF_HOME`,
-  `OS_STAFF_PACKAGE`. Staff packages are new records in the data phase, goals in the author's order and priorities, copies of tasks whose priority differs (test13, `OS_TASK_COPY`); test15: post task back, the floor guard's post changes every 30 game minutes (`OS_STAFF_POST`), first aid orders on wounded player characters (`OS_STAFF_TREAT`): `1-OutpostServices.mod` guard
+  `OS_STAFF_PACKAGE`. Staff packages are new records in the data phase, goals in the author's order and priorities, copies of tasks whose priority differs (test13, `OS_TASK_COPY`); test15: post task back, the floor guard's post changes every 30 game minutes (`OS_STAFF_POST`), first aid orders on wounded player characters (`OS_STAFF_TREAT`); test16: the NPC storages are the trader's stock containers, filled and restocked by Meitou (`OS_STOCK_*`): `1-OutpostServices.mod` guard
   (vanilla town guard, post 24 h), `2-OutpostServices.mod` bartender (vanilla Shop-24hr + Shopkeeper) (`OS_PACKAGE_ADD`). Each member keeps a first aid and a robotics repair kit (test9, KenshiShop Supplies): `OS_STAFF_KIT`.
 
 ## Test mode

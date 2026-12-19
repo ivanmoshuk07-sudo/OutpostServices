@@ -151,6 +151,12 @@ public sealed class Staff
                 + $" guard_nodes={built.Guard} beds={built.Beds} (sleeps={known.Entry.Module.StaffSleeps}) furniture_spots={built.Furniture}");
         }
 
+        if (known.Squad.Role == "trader" && known.Entry.Module.IsShop)
+        {
+            var stocked = StaffStock.Ensure(world, site, built, platoon.Faction, known.Entry.Module.Name);
+            if (!ReferenceEquals(stocked, built)) _homes[homeKey] = built = stocked;
+        }
+
         var home = built.Home;
         if (platoon.Stored is { } stored && !ReferenceEquals(stored.HomeBuilding, home)) stored.HomeBuilding = home;
         if (platoon.SquadId < 0 || world.Squads.Find(platoon.SquadId) is not { } squad) return;
@@ -174,6 +180,7 @@ public sealed class Staff
         }
 
         Supply(world, squad, known);
+        if (known.Squad.Role == "trader") StaffStock.Watch(world, squad, known.Entry.Module.Name);
         if (known.Squad.GuardFloor is not null) Rotate(world, squad, home, known);
         Treat(world, squad, known);
 
