@@ -182,7 +182,8 @@ public sealed class Staff
         Supply(world, squad, known);
         if (known.Squad.Role == "trader")
         {
-            StaffStock.Reset(squad, home, known.Entry.Module.Name);
+            StaffStock.WatchGoods(world, home, known.Entry.Module.Name);
+            StaffStock.Reset(world, squad, home, known.Entry.Module.Name);
             StaffStock.Watch(world, squad, known.Entry.Module.Name);
         }
         if (known.Squad.GuardFloor is not null) Rotate(world, squad, home, known);

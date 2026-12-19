@@ -72,18 +72,55 @@ public static class StaffStock
     }
 
     /// <summary>
-    /// test17 (log 23:02): Meitou made the trader's shop right after the spawn, before the mod gave it a home, so it was a squad shop
-    /// (TradeSystem.MakeShop: no home building, a squad stock) and stays one. When the home has stock containers and the shop is not over them, the
-    /// shop is dropped; Meitou's next StockSquad makes it over the home's containers and fills them (the squad shop's rolled goods go). OS_STOCK_RESET.
+    /// The trader's shop over the home's stock containers. Meitou makes it as a squad shop when it is made, or restored from a save, before the mod
+    /// gives the squad its home (TradeSystem.MakeShop, ShopSave: no home building then), and keeps it so. test17 dropped it every time; after a load
+    /// that made Meitou roll a new first fill over the saved goods (log 23:08). test18: while the containers hold goods (a load), the shop moves onto
+    /// them keeping its fill count, restock time and wait, as Meitou moves a shop to a squad's new home (TradeSystem.MovedShop): OS_STOCK_TRANSFER;
+    /// while they are empty (just built), it is dropped so Meitou makes it over them and fills them: OS_STOCK_RESET.
     /// </summary>
-    public static void Reset(Meitou.Simulation.Factions.Squad squad, TownBuilding home, string building)
+    public static void Reset(World world, Meitou.Simulation.Factions.Squad squad, TownBuilding home, string building)
     {
         if (home.Fixtures.Count == 0 || squad.Shop is not { } shop || string.Equals(shop.Building, home.Key, StringComparison.Ordinal)) return;
 
+        int goods = Goods(world, home);
+        if (goods > 0 && Meitou.Simulation.Trading.Shop.ForBuilding(home, shop.Terms) is { } moved)
+        {
+            moved.Fills = shop.Fills;
+            moved.NextRestockTick = shop.NextRestockTick;
+            moved.RestockWaits = shop.RestockWaits;
+            squad.Shop = moved;
+            OsLog.Info("STOCK_TRANSFER", $"building={building} squad={squad.Id} old_shop={shop.Building ?? "squad"} old_goods={shop.Stock.Items.Count}"
+                + $" boxes={moved.Containers.Count} goods={goods} fills={moved.Fills} next_restock_tick={moved.NextRestockTick} now={world.Tick}");
+            return;
+        }
+
         OsLog.Info("STOCK_RESET", $"building={building} squad={squad.Id} old_shop={shop.Building ?? "squad"} old_goods={shop.Stock.Items.Count}"
-            + $" fills={shop.Fills} home={home.Key} boxes={home.Fixtures.Count}");
+            + $" fills={shop.Fills} home={home.Key} boxes={home.Fixtures.Count} goods={goods}");
         squad.Shop = null;
         Seen.Remove(squad.Id);
+    }
+
+    /// <summary>The items in the home's stock containers (registered ones).</summary>
+    static int Goods(World world, TownBuilding home)
+    {
+        int goods = 0;
+        foreach (var f in home.Fixtures)
+            if (world.Fixtures.Find(f.Id) is { Contents: { } grid }) goods += grid.Items.Count;
+        return goods;
+    }
+
+    static readonly Dictionary<string, int> LastGoods = new(StringComparer.Ordinal);
+
+    /// <summary>Logs the items in the home's stock containers whenever their count changes, with the tick (OS_STOCK_GOODS).</summary>
+    public static void WatchGoods(World world, TownBuilding home, string building)
+    {
+        if (home.Fixtures.Count == 0) return;
+        int goods = Goods(world, home);
+        bool known = LastGoods.TryGetValue(home.Key, out int was);
+        if (known && was == goods) return;
+        LastGoods[home.Key] = goods;
+        OsLog.Info("STOCK_GOODS", $"building={building} home={home.Key} goods={goods} was={(known ? was.ToString() : "-")} tick={world.Tick}"
+            + $" hours={world.GameHours:F2}");
     }
 
     static readonly Dictionary<int, (int Fills, long Next)> Seen = [];
