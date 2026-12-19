@@ -14,6 +14,7 @@ public static class StaffPackages
     public const string GuardPackage = "1-OutpostServices.mod";
     public const string TraderPackage = "2-OutpostServices.mod";
     public const string ChiefPackage = "3-OutpostServices.mod";
+    public const string PatrolPackage = "4-OutpostServices.mod";
     static readonly string[] Lists = ["Leader AI Goals", "Squad AI Goals", "Squad2 AI Goals"];
     static int _nextTask = 100;
 
@@ -54,6 +55,36 @@ public static class StaffPackages
         ("1188-gamedata.base", 0, 24, 0, 2),     // Static guard- building, 24 hours (the post changes at 6 and 23, Staff.Rotate)
     ];
 
+    /// <summary>
+    /// The police patrol (test24, author 19.12): the chief's first six, then on duty 6-23 the town patrol (the leader; KenshiShop 12100 had KSB2
+    /// Patrol town, priority 1, now the vanilla one, 2) and off duty 23-6 staying home in the tower (vanilla 1136, as the vanilla police station
+    /// patrol 2724 lists it).
+    /// </summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] PatrolLeader =
+    [
+        ("2826-gamedata.base", 0, 100, 0, 3),    // Attack enemies- but don't leave town
+        ("1535072-rebirth.mod", 0, 24, 0, 3),    // protect allies - dont leave town
+        ("1360-gamedata.base", 0, 100, 0, 2),    // Medic
+        ("7603-KenshiShop.mod", 0, 24, 0, 2),    // KS Robotics repair
+        ("959-gamedata.base", 0, 0, 0, 2),       // Law enforcer
+        ("12608-gamedata.base", 0, 24, 10, 2),   // Investigate alarms
+        ("965-gamedata.base", 6, 23, 0, 2),      // Patrol hometown, on duty
+        ("1136-gamedata.base", 23, 6, 10, 2),    // Stay home, sit around, use stuff INDOORS, off duty
+    ];
+
+    /// <summary>The patrol's other members: the leader's list with Follow leader (vanilla 1166) on duty in place of the town patrol.</summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] PatrolMember =
+    [
+        ("2826-gamedata.base", 0, 100, 0, 3),
+        ("1535072-rebirth.mod", 0, 24, 0, 3),
+        ("1360-gamedata.base", 0, 100, 0, 2),
+        ("7603-KenshiShop.mod", 0, 24, 0, 2),
+        ("959-gamedata.base", 0, 0, 0, 2),
+        ("12608-gamedata.base", 0, 24, 10, 2),
+        ("1166-gamedata.base", 6, 23, 0, 2),     // Follow leader, on duty
+        ("1136-gamedata.base", 23, 6, 10, 2),    // Stay home, sit around, use stuff INDOORS, off duty
+    ];
+
     static readonly Dictionary<(string, int), string> Copies = [];
 
     public static void Apply(ModDataContext context)
@@ -61,6 +92,7 @@ public static class StaffPackages
         Add(context, GuardPackage, "OS Guard 24h", Guard);
         Add(context, TraderPackage, "OS Trader 24h", Trader);
         Add(context, ChiefPackage, "OS Police chief", Chief);
+        Add(context, PatrolPackage, "OS Police patrol", PatrolLeader, PatrolMember);
     }
 
     /// <summary>The task to list for a goal at a priority: the goal itself if its merged priority matches, else one copy per goal and priority.</summary>
@@ -81,9 +113,36 @@ public static class StaffPackages
         return id;
     }
 
-    static void Add(ModDataContext context, string id, string name, (string Goal, int A, int B, int C, int P)[] goals)
+    /// <summary>One goal list's references in order, logged as OS_PACKAGE_ADD (the package, the list and the order).</summary>
+    static List<FcsReference> Refs(ModDataContext context, string id, string list, (string Goal, int A, int B, int C, int P)[] goals)
+    {
+        var refs = new List<FcsReference>();
+        var order = new List<string>();
+        foreach (var (goal, a, b, c, p) in goals)
+        {
+            if (Task(context, goal, p) is not { } task) { order.Add($"MISSING {goal}"); continue; }
+            refs.Add(new FcsReference(task, a, b, c));
+            order.Add($"{context.Data.Find(goal)!.Name}({p}){(a == 0 && b >= 24 ? "" : $" {a}-{b}")}{(task == goal ? "" : "=" + task)}");
+        }
+
+        context.Log($"OS_PACKAGE_ADD id={id} list={list} goals={refs.Count} order: {string.Join(" > ", order)}");
+        return refs;
+    }
+
+    static void Add(ModDataContext context, string id, string name, (string Goal, int A, int B, int C, int P)[] goals,
+        (string Goal, int A, int B, int C, int P)[]? members = null)
     {
         var record = context.Add(id, FcsRecordType.AiPackage, name);
+        if (members is not null)
+        {
+            // A leader list and a members' list (Squad, Squad2).
+            record.References[Lists[0]] = Refs(context, id, "leader", goals);
+            var squad = Refs(context, id, "members", members);
+            record.References[Lists[1]] = squad;
+            record.References[Lists[2]] = [.. squad];
+            return;
+        }
+
         var refs = new List<FcsReference>();
         var order = new List<string>();
         var missing = new List<string>();
