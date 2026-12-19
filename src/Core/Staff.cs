@@ -68,8 +68,12 @@ public sealed class Staff
     readonly Dictionary<int, int> _rotated = [];
     readonly Dictionary<int, string> _waitGoal = [];
 
+    /// <summary>The staff of the running world, for the dialogue codes (test26); set when the world's system is made.</summary>
+    public static Staff? Current { get; private set; }
+
     public Staff(string modId, PopulationSystem population, Action<SimCommand> enqueue, Func<long> tick)
     {
+        Current = this;
         _modId = modId;
         _population = population;
         _enqueue = enqueue;
@@ -81,41 +85,97 @@ public sealed class Staff
     {
         foreach (var squad in entry.Module.Staff)
         {
-            string tag = site.Id + "|" + squad.Role;
-            if (world.Platoons.FindByTag(_modId, tag) is { } existing)
-            {
-                if (_checked.Add(tag))
-                    OsLog.Info("STAFF_FOUND", $"building={entry.Module.Name} site={site.Id} role={squad.Role} platoon={existing.Id}"
-                        + $" template={existing.TemplateId} faction={existing.Faction} reason={reason}");
-                Keep(world, existing.Id, site, entry, squad);
-                continue;
-            }
-
-            var around = new Vector2(site.Position.X, site.Position.Z);
-            var (home, homeName, homeDistance) = NearestTown(around);
-            if (home < 0)
-            {
-                OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} role={squad.Role} reason=no-town-site");
-                continue;
-            }
-
-            int id = squad.MaxMembers > 0
-                ? _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax, 0, squad.MaxMembers)
-                : _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax);
-            if (id < 0 || world.Platoons.Find(id) is not { } platoon)
-            {
-                OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
-                    + $" home={home} ({homeName}) result={id}");
-                continue;
-            }
-
-            platoon.ModTags[_modId] = tag;
-            _checked.Add(tag);
-            OsLog.Info("STAFF_SPAWN", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
-                + $" platoon={id} faction={platoon.Faction} home_site={home} ({homeName}, {homeDistance:F0} away)"
-                + $" package={platoon.Package ?? "-"} at={platoon.Position.X:F0},{platoon.Position.Y:F0} reason={reason}");
-            Keep(world, id, site, entry, squad);
+            if (Found(world, site, entry, squad, reason)) continue;
+            Spawn(world, site, entry, squad, npcFaction, reason);
         }
+
+        // Hired squads (test26) are only kept here when they exist; the hire spawns them.
+        foreach (var squad in entry.Module.Hired) Found(world, site, entry, squad, reason);
+    }
+
+    /// <summary>Notes and keeps the role's tagged platoon when it exists.</summary>
+    bool Found(World world, BuildSite site, BuildingEntry entry, StaffSquad squad, string reason)
+    {
+        string tag = site.Id + "|" + squad.Role;
+        if (world.Platoons.FindByTag(_modId, tag) is not { } existing) return false;
+        if (_checked.Add(tag))
+            OsLog.Info("STAFF_FOUND", $"building={entry.Module.Name} site={site.Id} role={squad.Role} platoon={existing.Id}"
+                + $" template={existing.TemplateId} faction={existing.Faction} reason={reason}");
+        Keep(world, existing.Id, site, entry, squad);
+        return true;
+    }
+
+    /// <summary>Spawns one staff squad of the building, tags and keeps it; -1 when Meitou refused.</summary>
+    int Spawn(World world, BuildSite site, BuildingEntry entry, StaffSquad squad, int npcFaction, string reason)
+    {
+        string tag = site.Id + "|" + squad.Role;
+        var around = new Vector2(site.Position.X, site.Position.Z);
+        var (home, homeName, homeDistance) = NearestTown(around);
+        if (home < 0)
+        {
+            OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} role={squad.Role} reason=no-town-site");
+            return -1;
+        }
+
+        int id = squad.MaxMembers > 0
+            ? _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax, 0, squad.MaxMembers)
+            : _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax);
+        if (id < 0 || world.Platoons.Find(id) is not { } platoon)
+        {
+            OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
+                + $" home={home} ({homeName}) result={id}");
+            return -1;
+        }
+
+        platoon.ModTags[_modId] = tag;
+        _checked.Add(tag);
+        OsLog.Info("STAFF_SPAWN", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
+            + $" platoon={id} faction={platoon.Faction} home_site={home} ({homeName}, {homeDistance:F0} away)"
+            + $" package={platoon.Package ?? "-"} at={platoon.Position.X:F0},{platoon.Position.Y:F0} reason={reason}");
+        Keep(world, id, site, entry, squad);
+        return id;
+    }
+
+    /// <summary>
+    /// The staff member's building and its hire state (test26): how many of its hired squads exist and the 1-based number of the next one (0 when
+    /// all are hired); null when the character is not the mod's staff or its building hires nobody. Reads only.
+    /// </summary>
+    public (BuildSite Site, BuildingEntry Entry, int Hired, int Next, int Faction)? HireState(World world, CharacterId who)
+    {
+        if (!world.Characters.TryResolveNext(who, out int slot) || world.Characters.Cold(slot) is not { } cold || cold.SquadId < 0) return null;
+        if (world.Squads.Find(cold.SquadId) is not { PlatoonId: >= 0 } squad || !_known.TryGetValue(squad.PlatoonId, out var known)) return null;
+        if (known.Entry.Module.Hired.Count == 0 || world.Buildings.Find(known.Site) is not { } site) return null;
+        if (world.Platoons.Find(squad.PlatoonId) is not { } platoon) return null;
+
+        int hired = 0, next = 0;
+        for (int i = 0; i < known.Entry.Module.Hired.Count; i++)
+        {
+            if (world.Platoons.FindByTag(_modId, site.Id + "|" + known.Entry.Module.Hired[i].Role) is not null) hired++;
+            else if (next == 0) next = i + 1;
+        }
+
+        return (site, known.Entry, hired, next, platoon.Faction);
+    }
+
+    /// <summary>The hire the dialogue paid for (test26): spawns the building's next hired squad. Logged as OS_HIRE.</summary>
+    public void Hire(World world, CharacterId speaker)
+    {
+        if (HireState(world, speaker) is not { } state)
+        {
+            OsLog.Error("HIRE", $"speaker={speaker} reason=not-staff-of-a-hiring-building");
+            return;
+        }
+
+        if (state.Next == 0)
+        {
+            OsLog.Error("HIRE", $"building={state.Entry.Module.Name} site={state.Site.Id} reason=all-hired hired={state.Hired}");
+            return;
+        }
+
+        var squad = state.Entry.Module.Hired[state.Next - 1];
+        int id = Spawn(world, state.Site, state.Entry, squad, state.Faction, "hire");
+        OsLog.Info("HIRE", $"building={state.Entry.Module.Name} site={state.Site.Id} role={squad.Role} template={squad.Template} number={state.Next}"
+            + $" platoon={id} hired_now={state.Hired + (id >= 0 ? 1 : 0)}/{state.Entry.Module.Hired.Count}");
     }
 
     /// <summary>
@@ -392,7 +452,7 @@ public sealed class Staff
             var (state, distance, members, alive) = Where(world, platoon, site);
             _state.TryGetValue(platoon.Id, out var before);
             // test25 (author 19.12): a patrol walks round the town, so its near/away flips are not logged; only the hourly line shows it.
-            bool quiet = tag.EndsWith("|patrol", StringComparison.Ordinal) && before is "near" or "away" && state is "near" or "away";
+            bool quiet = (tag.EndsWith("|patrol", StringComparison.Ordinal) || tag.Contains("|hire", StringComparison.Ordinal)) && before is "near" or "away" && state is "near" or "away";
             if (before != state) _state[platoon.Id] = state;
             if (before != state && !quiet)
             {

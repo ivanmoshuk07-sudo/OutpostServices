@@ -19,4 +19,14 @@ public sealed class PoliceModule : IBuildingModule
         // test24: the patrol (KenshiShop 311, three), home the whole tower (its nodes, seats and beds).
         new("patrol", "311-KenshiShop.mod", StaffPackages.PatrolPackage),
     ];
+
+    /// <summary>
+    /// test26: the chief's hires, in order (KenshiShop: the first a night patrol, 11000; the second, as the author chose, a day patrol like the
+    /// police one, on KenshiShop's hired tower guards' template 11500).
+    /// </summary>
+    public IReadOnlyList<StaffSquad> Hired { get; } =
+    [
+        new("hire1", "11000-KenshiShop.mod", StaffPackages.NightPatrolPackage),
+        new("hire2", "11500-KenshiShop.mod", StaffPackages.PatrolPackage),
+    ];
 }

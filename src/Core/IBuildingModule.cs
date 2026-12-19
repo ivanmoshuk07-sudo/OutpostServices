@@ -25,6 +25,12 @@ public interface IBuildingModule
     /// <summary>The building's staff squads (NPC of the mod's faction); empty for none. 0.1.01-test4: only the bar.</summary>
     IReadOnlyList<StaffSquad> Staff { get; }
 
+    /// <summary>
+    /// Squads the player hires through the staff's dialogue (test26: the police chief's "additional squad", KenshiShop Services), in hiring order;
+    /// spawned only by the hire, then kept like the staff. Empty for none.
+    /// </summary>
+    IReadOnlyList<StaffSquad> Hired => [];
+
     /// <summary>The home's flags for its staff (Meitou's TownBuilding.IsShop / IsBar): a shop or a bar for the AI.</summary>
     bool IsShop { get; }
 

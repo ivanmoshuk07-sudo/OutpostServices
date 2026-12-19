@@ -15,6 +15,7 @@ public static class StaffPackages
     public const string TraderPackage = "2-OutpostServices.mod";
     public const string ChiefPackage = "3-OutpostServices.mod";
     public const string PatrolPackage = "4-OutpostServices.mod";
+    public const string NightPatrolPackage = "5-OutpostServices.mod";
     static readonly string[] Lists = ["Leader AI Goals", "Squad AI Goals", "Squad2 AI Goals"];
     static int _nextTask = 100;
 
@@ -85,6 +86,31 @@ public static class StaffPackages
         ("1136-gamedata.base", 23, 6, 10, 2),    // Stay home, sit around, use stuff INDOORS, off duty
     ];
 
+    /// <summary>The hired night patrol (test26, author 19.12: the police patrol mirrored): town patrol 23-6, staying home in the tower 6-23.</summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] NightLeader =
+    [
+        ("2826-gamedata.base", 0, 100, 0, 3),
+        ("1535072-rebirth.mod", 0, 24, 0, 3),
+        ("1360-gamedata.base", 0, 100, 0, 2),
+        ("7603-KenshiShop.mod", 0, 24, 0, 2),
+        ("959-gamedata.base", 0, 0, 0, 2),
+        ("12608-gamedata.base", 0, 24, 10, 2),
+        ("965-gamedata.base", 23, 6, 0, 2),      // Patrol hometown, on duty at night
+        ("1136-gamedata.base", 6, 23, 10, 2),    // Stay home, sit around, use stuff INDOORS, by day
+    ];
+
+    static readonly (string Goal, int A, int B, int C, int P)[] NightMember =
+    [
+        ("2826-gamedata.base", 0, 100, 0, 3),
+        ("1535072-rebirth.mod", 0, 24, 0, 3),
+        ("1360-gamedata.base", 0, 100, 0, 2),
+        ("7603-KenshiShop.mod", 0, 24, 0, 2),
+        ("959-gamedata.base", 0, 0, 0, 2),
+        ("12608-gamedata.base", 0, 24, 10, 2),
+        ("1166-gamedata.base", 23, 6, 0, 2),     // Follow leader, at night
+        ("1136-gamedata.base", 6, 23, 10, 2),
+    ];
+
     static readonly Dictionary<(string, int), string> Copies = [];
 
     public static void Apply(ModDataContext context)
@@ -93,6 +119,7 @@ public static class StaffPackages
         Add(context, TraderPackage, "OS Trader 24h", Trader);
         Add(context, ChiefPackage, "OS Police chief", Chief);
         Add(context, PatrolPackage, "OS Police patrol", PatrolLeader, PatrolMember);
+        Add(context, NightPatrolPackage, "OS Hired night patrol", NightLeader, NightMember);
     }
 
     /// <summary>The task to list for a goal at a priority: the goal itself if its merged priority matches, else one copy per goal and priority.</summary>
