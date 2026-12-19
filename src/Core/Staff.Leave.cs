@@ -26,6 +26,9 @@ public sealed partial class Staff
     readonly Dictionary<int, double> _leaveSince = [];
     readonly HashSet<int> _leaveSet = [];
     readonly HashSet<int> _leaveRefused = [];
+    readonly Dictionary<int, long> _leaveSeenTick = [];
+    readonly HashSet<int> _leaveWaitLogged = [];
+    const int UnloadedGraceTicks = 300;   // 10 s at 30 ticks a second
 
     /// <summary>The mod's building of a record (set by the furniture system), for the buildings without staff in the town.</summary>
     public Func<string, BuildingEntry?>? Modules { get; set; }
@@ -121,12 +124,24 @@ public sealed partial class Staff
             if (platoon.Held && platoon.HoldOwner == _modId) PopulationSystem.HoldPlatoon(world, platoon.Id, _modId, false);
             Release(world, platoon);
             if (!_leaveSince.TryGetValue(platoon.Id, out double since)) _leaveSince[platoon.Id] = since = world.GameHours;
+            if (!_leaveSeenTick.TryGetValue(platoon.Id, out long seen)) _leaveSeenTick[platoon.Id] = seen = world.Tick;
 
             string siteId = tag.Split('|')[1];
             var town = world.Buildings.Find(siteId) is { Town: > 0 } site ? world.Buildings.FindTown(site.Town) : null;
             string why;
             float nearest = float.MaxValue;
-            if (platoon.SquadId < 0 || world.Squads.Find(platoon.SquadId) is not { } squad) why = "unloaded";
+            if (platoon.SquadId < 0 || world.Squads.Find(platoon.SquadId) is not { } squad)
+            {
+                // test34: after a load Meitou makes the squads a few seconds later; an unloaded one waits UnloadedGraceTicks first.
+                if (world.Tick - seen < UnloadedGraceTicks)
+                {
+                    if (_leaveWaitLogged.Add(platoon.Id))
+                        OsLog.Info("LEAVE_WAIT", $"tag={tag} platoon={platoon.Id} reason=no-squad-yet grace_ticks={UnloadedGraceTicks}");
+                    continue;
+                }
+
+                why = "unloaded";
+            }
             else
             {
                 int alive = 0;
