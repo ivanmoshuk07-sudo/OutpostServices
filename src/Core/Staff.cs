@@ -3,7 +3,10 @@ using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Construction;
+using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.FirstAid;
+using Meitou.Simulation.Movement;
 using Meitou.Simulation.Population;
 
 namespace OutpostServices.Core;
@@ -50,6 +53,16 @@ public sealed class Staff
     readonly Dictionary<int, TownBuilding> _homed = [];
     readonly Dictionary<int, int> _posts = [];
     int _lastHour = -1;
+    // test15 (author 18.12): the medic finder drops a patient of another faction below a score of 0.1 (FirstAidSystem.Allies, StrangerMinScore),
+    // so the staff stopped part-way on the player's characters; Meitou's first aid order (TreatOrder, seat 0 orders NPCs) bandages until nothing is
+    // left or the kit is used up. A free staff member near a wounded, untreated player character gets one; asked again after TreatRetryHours.
+    const float TreatReach = 100f;
+    const double TreatRetryHours = 0.1;
+    readonly Dictionary<int, double> _treatAsked = [];
+    // test15 (author 18.12): a floor guard's post changes every 30 game minutes (KenshiShop PostDuty: nextAt = now + 30), now through the guard's
+    // post claim (AiMind.HomeGuardPost, read by the post goal's walk; Meitou keeps a claim made this tick for the running goal and keeps a free
+    // kept one at the next) instead of test7's home swap.
+    readonly Dictionary<int, int> _rotated = [];
 
     public Staff(string modId, PopulationSystem population, Action<SimCommand> enqueue, Func<long> tick)
     {
@@ -124,10 +137,8 @@ public sealed class Staff
     {
         if (!_known.TryGetValue(platoon.Id, out var known) || world.Buildings.Find(known.Site) is not { } site) return;
 
-        // test7's post rotation (a new one-post home every 30 game minutes) is off: author 18.12, it broke the staff AI (healing). A floor guard's
-        // home holds all of his floor's posts, as in test6.
+        // A floor guard's home holds all of his floor's posts (test6); the post he stands on changes every 30 minutes (Rotate), not the home.
         int? post = null;
-        _posts[platoon.Id] = post ?? -1;
         string homeKey = known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|" + (post?.ToString() ?? "-");
         bool firstOfKind = !_homes.Keys.Any(k => k.StartsWith(known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|", StringComparison.Ordinal));
         if (!_homes.TryGetValue(homeKey, out var built))
@@ -163,6 +174,8 @@ public sealed class Staff
         }
 
         Supply(world, squad, known);
+        if (known.Squad.GuardFloor is not null) Rotate(world, squad, home, known);
+        Treat(world, squad, known);
 
         if (known.Squad.Package is { } package && _packaged.Add(squad.Id))
         {
@@ -193,6 +206,89 @@ public sealed class Staff
         }
     }
 
+    /// <summary>
+    /// The floor guard's post for this half hour: the n-th guard spot of his home, n = floor(game hours x 2) mod posts; set as his post claim while
+    /// his goal is the post goal (38 / 268) and the claim names another spot. Logged on each change (OS_STAFF_POST).
+    /// </summary>
+    void Rotate(World world, Squad squad, TownBuilding home, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
+    {
+        var guards = new List<int>();
+        for (int i = 0; i < home.Spots.Count; i++)
+            if (home.Spots[i].Kind == HomeSpotKind.Guard) guards.Add(i);
+        if (guards.Count == 0) return;
+
+        int pick = (int)Math.Floor(world.GameHours * 2) % guards.Count;
+        int index = guards[pick];
+        foreach (var member in squad.Members)
+        {
+            if (!world.Characters.TryResolveNext(member, out int slot) || world.Characters.Cold(slot) is not { Ai: { } mind }) continue;
+            _posts[squad.Id] = pick;
+            if (mind.Goal?.Task.Type is not (TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly)) continue;
+            if (mind.HomeGuardPost is { } claim && ReferenceEquals(claim.Building, home) && claim.Index == index) continue;
+
+            mind.HomeGuardPost = new SeatClaim(home, index);
+            mind.HomeGuardHeld = false;
+            mind.HomeGuardPostTick = world.Tick;
+            if (!_rotated.TryGetValue(slot, out int was) || was != index)
+            {
+                _rotated[slot] = index;
+                OsLog.Info("STAFF_POST", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} post={pick + 1}/{guards.Count}"
+                    + $" hour={world.GameHours:F2}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives a free staff member (alive, awake, not fighting, carrying or treating, with the patient's kind of kit) a first aid order on the nearest
+    /// wounded player character within TreatReach that is not fighting, not carried and treated by nobody (OS_STAFF_TREAT).
+    /// </summary>
+    void Treat(World world, Squad squad, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
+    {
+        var table = world.Characters;
+        foreach (var member in squad.Members)
+        {
+            if (!table.TryResolveNext(member, out int slot) || !table.Next[slot].Alive || table.Cold(slot) is not { } medic) continue;
+            if (medic.InCombat || medic.Medical is not { Incapacitated: false } || !medic.Carrying.IsNone || !medic.CarriedBy.IsNone) continue;
+            if (table.Next[slot].Task == (byte)CharacterTask.Treat) continue;
+            if (_treatAsked.TryGetValue(slot, out double at) && world.GameHours - at < TreatRetryHours) continue;
+            if (medic.Inventory is not { } inventory) continue;
+            var items = inventory.Searched(false).Where(i => i.Type == Meitou.Data.Fcs.FcsRecordType.Item).ToList();
+            bool organic = items.Any(i => i.ItemFunction == 1), robotic = items.Any(i => i.ItemFunction == 12);
+            if (!organic && !robotic) continue;
+
+            var from = table.Next[slot].Position;
+            int best = -1;
+            float bestD = TreatReach * TreatReach;
+            bool bestRobot = false;
+            for (int p = 0; p < table.HighWater; p++)
+            {
+                if (p == slot || !table.Next[p].Alive || table.Cold(p) is not { IsPlayer: true } patient) continue;
+                if (patient.Medical is not { Dead: false } med || patient.Race is not { } race || patient.InCombat || !patient.CarriedBy.IsNone) continue;
+                bool robot = race.IsRobot;
+                if (robot ? !robotic : !organic) continue;
+                if (!med.NeedsAid(race, robot)) continue;
+                float d = Vector3.DistanceSquared(from, table.Next[p].Position);
+                if (d > bestD || Treated(table, p)) continue;
+                (best, bestD, bestRobot) = (p, d, robot);
+            }
+
+            if (best < 0) continue;
+            _treatAsked[slot] = world.GameHours;
+            _enqueue(new TreatOrder([member], table.IdOf(best)) { Robot = bestRobot, Tick = _tick() });
+            OsLog.Info("STAFF_TREAT", $"building={known.Entry.Module.Name} role={known.Squad.Role} medic={slot} patient={best}"
+                + $" distance={MathF.Sqrt(bestD):F0} kit={(bestRobot ? "robot" : "first_aid")}");
+        }
+    }
+
+    /// <summary>Whether someone is treating the character in slot <paramref name="patient"/> now.</summary>
+    static bool Treated(CharacterTable table, int patient)
+    {
+        var id = table.IdOf(patient);
+        for (int i = 0; i < table.HighWater; i++)
+            if (table.Next[i].Alive && table.Next[i].Task == (byte)CharacterTask.Treat && table.Cold(i) is { } c && c.TreatTarget == id) return true;
+        return false;
+    }
+
     /// <summary>Notes where the staff is: a change of near / away / unloaded, and a summary each game hour.</summary>
     public void Watch(World world)
     {
@@ -218,7 +314,7 @@ public sealed class Staff
             else if (summary)
             {
                 OsLog.Info("STAFF_HOUR", $"tag={tag} platoon={platoon.Id} state={state} distance={distance:F0} members={alive}/{members}"
-                    + $" post={(_posts.TryGetValue(platoon.Id, out var pi) && pi >= 0 ? (pi + 1).ToString() : "-")} hour={hour}");
+                    + $" post={(platoon.SquadId >= 0 && _posts.TryGetValue(platoon.SquadId, out var pi) ? (pi + 1).ToString() : "-")} hour={hour}");
             }
         }
     }
