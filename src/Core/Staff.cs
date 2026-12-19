@@ -390,9 +390,12 @@ public sealed class Staff
             Settle(world, platoon);
 
             var (state, distance, members, alive) = Where(world, platoon, site);
-            if (!_state.TryGetValue(platoon.Id, out var before) || before != state)
+            _state.TryGetValue(platoon.Id, out var before);
+            // test25 (author 19.12): a patrol walks round the town, so its near/away flips are not logged; only the hourly line shows it.
+            bool quiet = tag.EndsWith("|patrol", StringComparison.Ordinal) && before is "near" or "away" && state is "near" or "away";
+            if (before != state) _state[platoon.Id] = state;
+            if (before != state && !quiet)
             {
-                _state[platoon.Id] = state;
                 OsLog.Info("STAFF_STATE", $"tag={tag} platoon={platoon.Id} {before ?? "new"}->{state} distance={distance:F0}"
                     + $" members={alive}/{members} package={platoon.Package ?? "-"}");
             }
