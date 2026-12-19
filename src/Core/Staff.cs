@@ -476,6 +476,7 @@ public sealed partial class Staff
             if (platoon.SquadId >= 0 && world.Squads.Find(platoon.SquadId) is { } staffSquad)
                 foreach (var m in staffSquad.Members) _members.Add(m);
 
+            Leash(world, platoon, site, tag);
             var (state, distance, members, alive) = Where(world, platoon, site);
             _state.TryGetValue(platoon.Id, out var before);
             // test25 (author 19.12): a patrol walks round the town, so its near/away flips are not logged; only the hourly line shows it.
@@ -491,6 +492,41 @@ public sealed partial class Staff
                 OsLog.Info("STAFF_HOUR", $"tag={tag} platoon={platoon.Id} state={state} distance={distance:F0} members={alive}/{members}"
                     + $" post={(platoon.SquadId >= 0 && _posts.TryGetValue(platoon.SquadId, out var pi) ? (pi + 1).ToString() : "-")} hour={hour}");
             }
+        }
+    }
+
+    // test36 (author 19.12, log 14:01: the chief chased a Mist Fiend 5 km on goal 144): Meitou's 144 circle is the squad's NPC town's
+    // (AggroSystem.Territory from board.Town, 1.3 x its radius); the staff's board.Town is -1 (the player town), so there is none and they chase
+    // anyone they see. A loaded member farther than LeashScale x the player town's radius from its centre gets a move order back to the building;
+    // again after LeashRetryTicks while still out. OS_STAFF_LEASH.
+    const float LeashScale = 1.3f;
+    const int LeashRetryTicks = 900;   // 30 s
+    readonly Dictionary<CharacterId, long> _leashTick = [];
+
+    void Leash(World world, Platoon platoon, BuildSite site, string tag)
+    {
+        if (platoon.SquadId < 0 || world.Squads.Find(platoon.SquadId) is not { } squad) return;
+        if (site.Town <= 0 || world.Buildings.FindTown(site.Town) is not { Radius: > 0 } town) return;
+
+        float limit = town.Radius * LeashScale;
+        var centre = new Vector2(town.Position.X, town.Position.Z);
+        foreach (var member in squad.Members)
+        {
+            if (!world.Characters.TryResolveNext(member, out int slot) || !world.Characters.Next[slot].Alive) continue;
+            var p = world.Characters.Next[slot].Position;
+            float distance = Vector2.Distance(new Vector2(p.X, p.Z), centre);
+            if (distance <= limit)
+            {
+                if (_leashTick.Remove(member))
+                    OsLog.Info("STAFF_LEASH_BACK", $"tag={tag} slot={slot} distance={distance:F0} limit={limit:F0}");
+                continue;
+            }
+
+            if (_leashTick.TryGetValue(member, out long last) && world.Tick - last < LeashRetryTicks) continue;
+            _leashTick[member] = world.Tick;
+            string goal = world.Characters.Cold(slot)?.Ai?.Goal?.Task.Type.ToString() ?? "none";
+            _enqueue(new MoveOrder([member], site.Position) { Tick = _tick() });
+            OsLog.Info("STAFF_LEASH", $"tag={tag} slot={slot} distance={distance:F0} limit={limit:F0} goal={goal} to={site.Position.X:F0},{site.Position.Z:F0}");
         }
     }
 
