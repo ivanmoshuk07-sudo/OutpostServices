@@ -8,10 +8,14 @@ namespace OutpostServices.Core;
 /// <summary>Entry type (meitou.json "entry"): loads the building modules and registers the furniture system.</summary>
 public sealed class OutpostServicesMod : IMod, IModDataPhase
 {
-    public const string Version = "0.1.01-test10";
+    public const string Version = "0.1.01-test11";
 
-    /// <summary>Data phase: only the test mode's changes (none without test_mode.txt).</summary>
-    public void EditData(ModDataContext context) => TestMode.Apply(context);
+    /// <summary>Data phase: the staff packages (StaffPackages) and the test mode (none without test_mode.txt).</summary>
+    public void EditData(ModDataContext context)
+    {
+        StaffPackages.Apply(context);
+        TestMode.Apply(context);
+    }
 
     public void Initialize(ModContext context)
     {
