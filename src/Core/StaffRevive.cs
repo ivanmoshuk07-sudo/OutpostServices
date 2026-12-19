@@ -9,16 +9,16 @@ namespace OutpostServices.Core;
 /// member's death (ICharacterDeathObserver) or lost limb (ILimbObserver) the body's parts are noted (flesh, stun, bandage, splint); within a tick
 /// the mod sends Meitou's DebugResuscitate (a death: health, blood and hunger back, platoon kept) or DebugHeal with limbs (a lost limb: the limb
 /// back, health back), then puts the noted parts back, except that a part past death (flesh at or below minus its maximum) or the lost limb comes
-/// back at -98 % of its maximum, so the character lies knocked out and heals as usual. test29: a part does not go below -98 % (flesh - stun) at all (HealthChanged). Blood and hunger stay restored. The cut limb's item
+/// back at -50 % of its maximum, so the character lies knocked out and heals as usual. test29/30: a part does not go below -50 % (flesh - stun) at all (HealthChanged). Blood and hunger stay restored. The cut limb's item
 /// stays on the ground (author). Logged: OS_STAFF_REVIVE, OS_STAFF_LIMB, OS_STAFF_RESTORE.
 /// </summary>
 public sealed class StaffRevive(Action<SimCommand> enqueue, Func<long> tick)
 {
     /// <summary>
     /// test29 (author 19.12): a staff member's part does not go below this share of its maximum, counted as the engine counts death
-    /// (flesh - stun, MedicalState.Hits: dead below minus the maximum), with 2 % kept in reserve; a part past it after a death comes back here.
+    /// (flesh - stun, MedicalState.Hits: dead below minus the maximum), test30 (author 19.12): -50 %; a part past it after a death comes back here.
     /// </summary>
-    const float Floor = -0.98f;
+    const float Floor = -0.5f;
     const int WaitTicks = 2;
     const int GiveUpTicks = 120;
 
