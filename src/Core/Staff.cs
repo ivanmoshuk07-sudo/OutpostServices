@@ -124,10 +124,9 @@ public sealed class Staff
     {
         if (!_known.TryGetValue(platoon.Id, out var known) || world.Buildings.Find(known.Site) is not { } site) return;
 
-        // A floor guard keeps to one post and moves to the next post of his floor every 30 game minutes (KenshiShop PostDuty's rotation).
+        // test7's post rotation (a new one-post home every 30 game minutes) is off: author 18.12, it broke the staff AI (healing). A floor guard's
+        // home holds all of his floor's posts, as in test6.
         int? post = null;
-        if (known.Squad.GuardFloor is { } guardFloor && StaffHome.GuardPosts(known.Entry, guardFloor) is > 0 and var posts)
-            post = (int)(Math.Floor(world.GameHours * 2) % posts);
         _posts[platoon.Id] = post ?? -1;
         string homeKey = known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|" + (post?.ToString() ?? "-");
         bool firstOfKind = !_homes.Keys.Any(k => k.StartsWith(known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|", StringComparison.Ordinal));
