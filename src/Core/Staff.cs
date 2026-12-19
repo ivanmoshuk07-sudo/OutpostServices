@@ -28,6 +28,7 @@ public sealed record StaffSquad(string Role, string Template, string? Package = 
 public sealed class Staff
 {
     const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 150f;
+    const string MedicPackage = "7604-KenshiShop.mod";
 
     readonly string _modId;
     readonly PopulationSystem _population;
@@ -157,8 +158,10 @@ public sealed class Staff
 
         if (known.Squad.Package is { } package && _packaged.Add(squad.Id))
         {
-            _enqueue(new SetSquadPackages(squad.Id, [new SquadPackage(0, package)]) { Tick = _tick() });
-            OsLog.Info("STAFF_PACKAGE", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} package={package}"
+            // Two slots: KenshiShop's "KS Medic Robotics Rescue" (7604, the templates' own) above the role's package, so the staff treats the
+            // wounded (the player's too) when there is someone to treat and works otherwise (author 18.12: they stopped healing after test7).
+            _enqueue(new SetSquadPackages(squad.Id, [new SquadPackage(1, MedicPackage), new SquadPackage(0, package)]) { Tick = _tick() });
+            OsLog.Info("STAFF_PACKAGE", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} slot1={MedicPackage} slot0={package}"
                 + $" was={platoon.Package ?? "-"}");
         }
     }
