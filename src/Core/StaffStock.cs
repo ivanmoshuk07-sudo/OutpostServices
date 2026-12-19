@@ -71,6 +71,21 @@ public static class StaffStock
         return built with { Home = built.Home with { Fixtures = town } };
     }
 
+    /// <summary>
+    /// test17 (log 23:02): Meitou made the trader's shop right after the spawn, before the mod gave it a home, so it was a squad shop
+    /// (TradeSystem.MakeShop: no home building, a squad stock) and stays one. When the home has stock containers and the shop is not over them, the
+    /// shop is dropped; Meitou's next StockSquad makes it over the home's containers and fills them (the squad shop's rolled goods go). OS_STOCK_RESET.
+    /// </summary>
+    public static void Reset(Meitou.Simulation.Factions.Squad squad, TownBuilding home, string building)
+    {
+        if (home.Fixtures.Count == 0 || squad.Shop is not { } shop || string.Equals(shop.Building, home.Key, StringComparison.Ordinal)) return;
+
+        OsLog.Info("STOCK_RESET", $"building={building} squad={squad.Id} old_shop={shop.Building ?? "squad"} old_goods={shop.Stock.Items.Count}"
+            + $" fills={shop.Fills} home={home.Key} boxes={home.Fixtures.Count}");
+        squad.Shop = null;
+        Seen.Remove(squad.Id);
+    }
+
     static readonly Dictionary<int, (int Fills, long Next)> Seen = [];
 
     /// <summary>Logs the trader's shop when it appears and each fill (count of goods in its boxes).</summary>
