@@ -11,6 +11,7 @@ public sealed class BarModule : IBuildingModule
     public bool SplitSeating => true;
     public bool IsShop => true;
     public bool IsBar => true;
+    public bool StaffSleeps => false;
     public IReadOnlyList<StaffSquad> Staff { get; } =
         [new("trader", "300-KenshiShop.mod", "10000-KenshiShop.mod"), new("guard", "7800-KenshiShop.mod", "10002-KenshiShop.mod")];
 }

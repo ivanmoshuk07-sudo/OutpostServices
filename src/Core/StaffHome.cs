@@ -62,6 +62,8 @@ public static class StaffHome
             float yaw = TownBuildings.YawOf(child.Rotation);
             if (TownBuildings.IsBed(data.Db, record, bedCache))
             {
+                // 24-hour staff (bar, waystation) gets no beds in its home, so the AI gives it no sleep there.
+                if (!entry.Module.StaffSleeps) continue;
                 spots.Add(new HomeSpot(HomeSpotKind.Bed, child.Position, yaw));
                 beds++;
             }

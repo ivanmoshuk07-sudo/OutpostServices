@@ -11,5 +11,6 @@ public sealed class EngineeringModule : IBuildingModule
     public bool SplitSeating => false;
     public bool IsShop => true;
     public bool IsBar => false;
+    public bool StaffSleeps => true;
     public IReadOnlyList<StaffSquad> Staff { get; } = [];
 }

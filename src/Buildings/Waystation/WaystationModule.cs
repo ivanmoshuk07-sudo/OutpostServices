@@ -11,5 +11,6 @@ public sealed class WaystationModule : IBuildingModule
     public bool SplitSeating => true;
     public bool IsShop => true;
     public bool IsBar => true;
+    public bool StaffSleeps => false;
     public IReadOnlyList<StaffSquad> Staff { get; } = [];
 }

@@ -116,7 +116,7 @@ public sealed class Staff
             _homes[known.Site] = built;
             OsLog.Info("STAFF_HOME_BUILT", $"building={known.Entry.Module.Name} site={known.Site} shop={known.Entry.Module.IsShop}"
                 + $" bar={known.Entry.Module.IsBar} shopkeeper_nodes={built.Shopkeeper} general_nodes={built.General}"
-                + $" guard_nodes={built.Guard} beds={built.Beds} furniture_spots={built.Furniture}");
+                + $" guard_nodes={built.Guard} beds={built.Beds} (sleeps={known.Entry.Module.StaffSleeps}) furniture_spots={built.Furniture}");
         }
 
         var home = built.Home;

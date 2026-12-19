@@ -29,4 +29,7 @@ public interface IBuildingModule
     bool IsShop { get; }
 
     bool IsBar { get; }
+
+    /// <summary>Whether the staff sleeps in the building's beds; false for 24-hour staff (the bar and the waystation: author 18.12, bar NPC do not sleep).</summary>
+    bool StaffSleeps { get; }
 }
