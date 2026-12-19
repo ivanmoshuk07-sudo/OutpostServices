@@ -38,20 +38,32 @@ public static class StaffHome
 
     public sealed record Built(TownBuilding Home, int Shopkeeper, int General, int Guard, int Beds, int Furniture);
 
+    /// <summary>How many guard posts the floor has (KenshiShop PostData).</summary>
+    public static int GuardPosts(BuildingEntry entry, int floor) => entry.Nodes.Count(n => n.Kind == 2 && n.Floor == floor);
+
     /// <param name="guardFloor">Set: only the guard posts of that floor, no other spots (one guard per floor); null: every spot.</param>
-    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry, int? guardFloor = null)
+    /// <param name="post">With <paramref name="guardFloor"/>: only that one post of the floor's list (KenshiShop's PostDuty moved a guard to the
+    /// next post of his floor every 30 game minutes); null: all of the floor's posts.</param>
+    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry, int? guardFloor = null, int? post = null)
     {
         var spots = new List<HomeSpot>();
         int shop = 0, general = 0, guard = 0, beds = 0;
         var r = Quaternion.Normalize(site.Rotation);
-        foreach (var node in entry.Nodes)
+        var nodes = guardFloor is { } floor ? entry.Nodes.Where(n => n.Kind == 2 && n.Floor == floor).ToList() : entry.Nodes.ToList();
+        if (post is { } p && nodes.Count > 0) nodes = [nodes[p % nodes.Count]];
+        foreach (var node in nodes)
         {
-            if (guardFloor is { } floor && (node.Kind != 2 || node.Floor != floor)) continue;
             var kind = node.Kind switch { 0 => HomeSpotKind.Shopkeeper, 2 => HomeSpotKind.Guard, _ => HomeSpotKind.General };
             if (kind == HomeSpotKind.Shopkeeper) shop++;
             else if (kind == HomeSpotKind.Guard) guard++;
             else general++;
-            spots.Add(new HomeSpot(kind, site.Position + Vector3.Transform(node.Position, r), TownBuildings.YawOf(r * node.Rotation)));
+            // As Meitou lays a layout's node (TownBuildingContents.LaySpot): a node marker looks along its local -X, so its yaw is a quarter turn back
+            // (test6: guards faced the wrong way without it); its node type and floor ride on the spot.
+            spots.Add(new HomeSpot(kind, site.Position + Vector3.Transform(node.Position, r), TownBuildings.YawOf(r * node.Rotation) - MathF.PI / 2)
+            {
+                NodeType = node.Kind,
+                Floor = node.Floor,
+            });
         }
 
         var furniture = new List<HomeSpot>();
@@ -66,7 +78,7 @@ public static class StaffHome
             {
                 // 24-hour staff (bar, waystation) gets no beds in its home, so the AI gives it no sleep there.
                 if (!entry.Module.StaffSleeps) continue;
-                spots.Add(new HomeSpot(HomeSpotKind.Bed, child.Position, yaw));
+                spots.Add(new HomeSpot(HomeSpotKind.Bed, child.Position, yaw) { Record = child.Record, Rotation = child.Rotation, Floor = child.Floor });
                 beds++;
             }
             else if (TownBuildings.FurnitureSpot(data.Db, record, child.Position, yaw) is { } seat)

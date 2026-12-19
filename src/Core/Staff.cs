@@ -27,7 +27,7 @@ public sealed record StaffSquad(string Role, string Template, string? Package = 
 /// </summary>
 public sealed class Staff
 {
-    const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 25f;
+    const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 150f;
 
     readonly string _modId;
     readonly PopulationSystem _population;
@@ -40,6 +40,7 @@ public sealed class Staff
     readonly HashSet<int> _held = [];
     readonly HashSet<int> _packaged = [];
     readonly Dictionary<int, TownBuilding> _homed = [];
+    readonly Dictionary<int, int> _posts = [];
     int _lastHour = -1;
 
     public Staff(string modId, PopulationSystem population, Action<SimCommand> enqueue, Func<long> tick)
@@ -115,11 +116,18 @@ public sealed class Staff
     {
         if (!_known.TryGetValue(platoon.Id, out var known) || world.Buildings.Find(known.Site) is not { } site) return;
 
-        string homeKey = known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all");
+        // A floor guard keeps to one post and moves to the next post of his floor every 30 game minutes (KenshiShop PostDuty's rotation).
+        int? post = null;
+        if (known.Squad.GuardFloor is { } guardFloor && StaffHome.GuardPosts(known.Entry, guardFloor) is > 0 and var posts)
+            post = (int)(Math.Floor(world.GameHours * 2) % posts);
+        _posts[platoon.Id] = post ?? -1;
+        string homeKey = known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|" + (post?.ToString() ?? "-");
+        bool firstOfKind = !_homes.Keys.Any(k => k.StartsWith(known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|", StringComparison.Ordinal));
         if (!_homes.TryGetValue(homeKey, out var built))
         {
-            built = StaffHome.Build(world, _population.Data, site, known.Entry, known.Squad.GuardFloor);
+            built = StaffHome.Build(world, _population.Data, site, known.Entry, known.Squad.GuardFloor, post);
             _homes[homeKey] = built;
+            if (firstOfKind)
             OsLog.Info("STAFF_HOME_BUILT", $"building={known.Entry.Module.Name} site={known.Site} for={(known.Squad.GuardFloor is { } gf ? "guard floor " + gf : "all")} shop={known.Entry.Module.IsShop}"
                 + $" bar={known.Entry.Module.IsBar} shopkeeper_nodes={built.Shopkeeper} general_nodes={built.General}"
                 + $" guard_nodes={built.Guard} beds={built.Beds} (sleeps={known.Entry.Module.StaffSleeps}) furniture_spots={built.Furniture}");
@@ -138,7 +146,8 @@ public sealed class Staff
                 board.Home = home;
             }
 
-            if (!_homed.TryGetValue(squad.Id, out var was) || !ReferenceEquals(was, home))
+            // Logged when a squad first gets a home this session; the guards' post changes every 30 minutes show only in the hourly line.
+            if (!_homed.ContainsKey(squad.Id))
             {
                 _homed[squad.Id] = home;
                 OsLog.Info("STAFF_HOME", $"building={known.Entry.Module.Name} role={known.Squad.Role} platoon={platoon.Id} squad={squad.Id}"
@@ -179,7 +188,7 @@ public sealed class Staff
             else if (summary)
             {
                 OsLog.Info("STAFF_HOUR", $"tag={tag} platoon={platoon.Id} state={state} distance={distance:F0} members={alive}/{members}"
-                    + $" package={platoon.Package ?? "-"} hour={hour}");
+                    + $" post={(_posts.TryGetValue(platoon.Id, out var pi) && pi >= 0 ? (pi + 1).ToString() : "-")} hour={hour}");
             }
         }
     }
