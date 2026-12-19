@@ -12,7 +12,7 @@ namespace OutpostServices.Core;
 /// A finished building with any child site already (furniture placed before, by the mod or the player) gets no new furniture, only its owners
 /// again (<see cref="Ownership"/>), once per session.
 /// </summary>
-public sealed class FurnitureSystem : IWorldReady
+public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICharacterDeathObserver, Meitou.Simulation.Bodies.ILimbObserver
 {
     public const string NpcFactionId = "400-KenshiShop.mod";
     const int ScanTicks = 60;
@@ -52,10 +52,25 @@ public sealed class FurnitureSystem : IWorldReady
         if (_npcFaction < 0) OsLog.Error("NPC_FACTION_MISSING", $"id={NpcFactionId}; furniture is not placed until the faction exists");
     }
 
+    /// <summary>test28: a staff member's death is undone (StaffRevive).</summary>
+    public void Died(World world, in Meitou.Simulation.Bodies.CharacterDeath death)
+    {
+        if (_staff is null || death.Victim.IsNone || _staff.Who(world, death.Victim, death.Platoon) is not { } who) return;
+        _staff.Revive.Died(world, death, who);
+    }
+
+    /// <summary>test28: a staff member's lost limb comes back (StaffRevive).</summary>
+    public void LimbChanged(World world, in Meitou.Simulation.Bodies.LimbChange change)
+    {
+        if (_staff is null || !change.Lost || _staff.Who(world, change.Character) is not { } who) return;
+        _staff.Revive.LimbLost(world, change, who);
+    }
+
     public void SlowWorld(World world)
     {
         if (!_ready || _npcFaction < 0 || world.Player.Faction < 0) return;
         if (_pendingOwners.Count > 0) PendingOwnersStep(world);
+        _staff?.Revive.Step(world);
         if (world.Tick % ScanTicks != 0) return;
 
         bool changed = false;

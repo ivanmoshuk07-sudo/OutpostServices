@@ -71,9 +71,13 @@ public sealed class Staff
     /// <summary>The staff of the running world, for the dialogue codes (test26); set when the world's system is made.</summary>
     public static Staff? Current { get; private set; }
 
+    /// <summary>test28: the staff's deaths and lost limbs are undone (StaffRevive).</summary>
+    public StaffRevive Revive { get; }
+
     public Staff(string modId, PopulationSystem population, Action<SimCommand> enqueue, Func<long> tick)
     {
         Current = this;
+        Revive = new StaffRevive(enqueue, tick);
         _modId = modId;
         _population = population;
         _enqueue = enqueue;
@@ -155,6 +159,20 @@ public sealed class Staff
         }
 
         return (site, known.Entry, hired, next, platoon.Faction);
+    }
+
+    /// <summary>The staff member's building and role for a log line (test28); null for anyone else. Reads only.</summary>
+    public string? Who(World world, CharacterId id, int platoonHint = -1)
+    {
+        int platoon = platoonHint;
+        if (platoon < 0)
+        {
+            if (!world.Characters.TryResolveNext(id, out int slot) || world.Characters.Cold(slot) is not { SquadId: >= 0 } cold) return null;
+            if (world.Squads.Find(cold.SquadId) is not { PlatoonId: >= 0 } squad) return null;
+            platoon = squad.PlatoonId;
+        }
+
+        return _known.TryGetValue(platoon, out var known) ? $"building={known.Entry.Module.Name} role={known.Squad.Role}" : null;
     }
 
     /// <summary>The hire the dialogue paid for (test26): spawns the building's next hired squad. Logged as OS_HIRE.</summary>
