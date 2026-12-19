@@ -28,7 +28,7 @@ public static class StaffPackages
         ("42897-rebirth.mod", 0, 24, 0, 2),      // pickup intruder
         ("42898-rebirth.mod", 0, 24, 0, 2),      // take intruder outside
         ("1531898-rebirth.mod", 0, 24, 0, 2),    // Shoo strangers
-        ("1188-gamedata.base", 0, 24, 0, 2),     // Static guard- building, 24 hours
+        // test14 (author): no post task (Static guard- building 1188 removed)
     ];
 
     static readonly (string Goal, int A, int B, int C, int P)[] Trader =

@@ -7,7 +7,7 @@
     <AssemblyName>OutpostServices</AssemblyName>
     <RootNamespace>OutpostServices</RootNamespace>
     <Version>0.1.1</Version>
-    <InformationalVersion>0.1.01-test13</InformationalVersion>
+    <InformationalVersion>0.1.01-test14</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Meitou.References" Version="0.36.0" />
