@@ -1,4 +1,4 @@
-# OutpostServices 0.1.01-test8
+# OutpostServices 0.1.01-test9
 
 Kenshi mod for **Meitou** (0.36.x): services for the player's outpost — shops, bar, police, waystation, crematorium, run by NPC.
 A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of KenshiShop.mod, so research and buildings are the same.
@@ -22,9 +22,9 @@ A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of Kensh
 - One guard per floor (test6): two guard squads of one member, each homed with its floor's guard post; the post changes every 30 game minutes
   to the next of the floor (test7, KenshiShop PostDuty). Node spots face as Meitou lays nodes (yaw - 90°).
 - Staff platoons are held by the mod (`HoldPlatoon`: no trips to the home town Meitou made them take), get KenshiShop's RoleAI packages
-  (bartender 10000, guards 10002; test8: 7604 Medic Robotics Rescue in a higher slot) and a home: the building as a town building with the vanilla layout's shopkeeper / general / guard nodes
+  (bartender 10000, guards 10002) and a home: the building as a town building with the vanilla layout's shopkeeper / general / guard nodes
   (`buildings/<Building>/posts.json`, from KenshiShop PostData), its beds and seats. Log: `OS_STAFF_HOLD`, `OS_STAFF_HOME_BUILT`, `OS_STAFF_HOME`,
-  `OS_STAFF_PACKAGE`.
+  `OS_STAFF_PACKAGE`. Each member keeps a first aid and a robotics repair kit (test9, KenshiShop Supplies): `OS_STAFF_KIT`.
 
 ## Test mode
 A `test_mode.txt` file in the mod folder (test archives `*_testmode.zip`) makes the research 200–207 level 1, 1 hour and free, and the

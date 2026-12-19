@@ -28,7 +28,14 @@ public sealed record StaffSquad(string Role, string Template, string? Package = 
 public sealed class Staff
 {
     const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 150f;
-    const string MedicPackage = "7604-KenshiShop.mod";
+    // KenshiShop Supplies.lua: each staff member keeps a first aid kit (item function 1) and a robotics repair kit (12). Meitou's medic finder
+    // treats nobody without a kit of the patient's kind (FirstAidSystem.Finder: pass 1 needs organic || robotic kit held), so with the kits used up
+    // the staff stops healing; the mod gives a new one when one is missing, as KenshiShop did.
+    static readonly (int Function, string Record, string Label)[] Kits =
+        [(1, "1359-gamedata.base", "first_aid"), (12, "18020-gamedata.base", "robotics_repair")];
+    const int KitQuality = 50;
+    const double KitRetryHours = 0.5;
+    readonly Dictionary<(int Slot, int Function), double> _kitAsked = [];
 
     readonly string _modId;
     readonly PopulationSystem _population;
@@ -156,13 +163,34 @@ public sealed class Staff
             }
         }
 
+        Supply(world, squad, known);
+
         if (known.Squad.Package is { } package && _packaged.Add(squad.Id))
         {
-            // Two slots: KenshiShop's "KS Medic Robotics Rescue" (7604, the templates' own) above the role's package, so the staff treats the
-            // wounded (the player's too) when there is someone to treat and works otherwise (author 18.12: they stopped healing after test7).
-            _enqueue(new SetSquadPackages(squad.Id, [new SquadPackage(1, MedicPackage), new SquadPackage(0, package)]) { Tick = _tick() });
-            OsLog.Info("STAFF_PACKAGE", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} slot1={MedicPackage} slot0={package}"
+            // One package (test8's second slot with 7604 was wrong: Meitou takes the highest slot at once and stays on it, docs/modding.md).
+            _enqueue(new SetSquadPackages(squad.Id, [new SquadPackage(0, package)]) { Tick = _tick() });
+            OsLog.Info("STAFF_PACKAGE", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} package={package}"
                 + $" was={platoon.Package ?? "-"}");
+        }
+    }
+
+    /// <summary>Gives each living member a first aid and a robotics repair kit when it has none (ScriptGiveItems); asked again after half a game hour.</summary>
+    void Supply(World world, Squad squad, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
+    {
+        foreach (var member in squad.Members)
+        {
+            if (!world.Characters.TryResolveNext(member, out int slot) || !world.Characters.Next[slot].Alive) continue;
+            if (world.Characters.Cold(slot) is not { Inventory: { } inventory }) continue;
+
+            foreach (var (function, record, label) in Kits)
+            {
+                bool has = inventory.Searched(false).Any(i => i.Type == Meitou.Data.Fcs.FcsRecordType.Item && i.ItemFunction == function);
+                if (has || _kitAsked.TryGetValue((slot, function), out double at) && world.GameHours - at < KitRetryHours) continue;
+
+                _kitAsked[(slot, function)] = world.GameHours;
+                _enqueue(new Meitou.Simulation.Scripting.ScriptGiveItems(member, record, 1, KitQuality) { Tick = _tick() });
+                OsLog.Info("STAFF_KIT", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} slot={slot} gave={label} ({record})");
+            }
         }
     }
 
