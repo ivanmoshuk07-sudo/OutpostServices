@@ -48,6 +48,7 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Modding.IModSaveData, 
 
     public void Ready(World world, bool fromSave)
     {
+        StaffStock.NewWorld();
         _npcFaction = _data.FactionIndex(NpcFactionId);
         _ready = true;
         int existing = 0;

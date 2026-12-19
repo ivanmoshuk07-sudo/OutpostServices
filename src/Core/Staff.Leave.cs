@@ -181,10 +181,27 @@ public sealed partial class Staff
 
     public void ReadRetired(Stream stream)
     {
-        using var r = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-        int version = r.ReadInt32();
-        int count = r.ReadInt32();
-        for (int i = 0; i < count; i++) _retired.Add(r.ReadString());
-        OsLog.Info("LEAVE_LOAD", $"version={version} retired={_retired.Count} sites={string.Join(',', _retired)}");
+        // test35: an empty or damaged record does not break the load; the buildings then count as not retired.
+        if (stream.CanSeek && stream.Length - stream.Position == 0)
+        {
+            OsLog.Info("LEAVE_LOAD", "retired=0 reason=empty-record");
+            return;
+        }
+
+        try
+        {
+            using var r = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+            int version = r.ReadInt32();
+            int count = r.ReadInt32();
+            if (version != SaveVersion || count < 0 || count > 10000) throw new InvalidDataException($"version={version} count={count}");
+            var read = new List<string>(count);
+            for (int i = 0; i < count; i++) read.Add(r.ReadString());
+            _retired.UnionWith(read);
+            OsLog.Info("LEAVE_LOAD", $"version={version} retired={_retired.Count} sites={string.Join(',', _retired)}");
+        }
+        catch (Exception e) when (e is EndOfStreamException or InvalidDataException or IOException)
+        {
+            OsLog.Error("LEAVE_LOAD", $"reason=damaged-record {e.GetType().Name}: {e.Message} retired={_retired.Count}");
+        }
     }
 }

@@ -124,6 +124,20 @@ public static class StaffStock
         OsLog.Info("STOCK_REBIND", $"building={building} home={home.Key} stale={stale} rebound={fresh.Count} goods={machineGoods}");
     }
 
+    /// <summary>
+    /// test35: a new world (new game or load) starts with no bindings: the static records of the world before (registered keys, check times,
+    /// logged goods and shops) are cleared, so they are not taken for this world's.
+    /// </summary>
+    public static void NewWorld()
+    {
+        int stale = Registered.Count + Due.Count + LastGoods.Count + Seen.Count;
+        Registered.Clear();
+        Due.Clear();
+        LastGoods.Clear();
+        Seen.Clear();
+        if (stale > 0) OsLog.Info("STOCK_NEW_WORLD", $"cleared={stale}");
+    }
+
     /// <summary>test32 (leaving the town): the building's stock fixtures go (Meitou's internal RemoveBuilding); the goods stay in the storages.</summary>
     public static bool Drop(World world, string siteId)
     {
