@@ -9,5 +9,7 @@ public sealed class WaystationModule : IBuildingModule
     public string Record => "107-KenshiShop.mod";
     public bool HasFurniture => true;
     public bool SplitSeating => true;
+    public bool IsShop => true;
+    public bool IsBar => true;
     public IReadOnlyList<StaffSquad> Staff { get; } = [];
 }

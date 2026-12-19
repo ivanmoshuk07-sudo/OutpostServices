@@ -9,5 +9,7 @@ public sealed class PoliceModule : IBuildingModule
     public string Record => "105-KenshiShop.mod";
     public bool HasFurniture => true;
     public bool SplitSeating => false;
+    public bool IsShop => false;
+    public bool IsBar => false;
     public IReadOnlyList<StaffSquad> Staff { get; } = [];
 }

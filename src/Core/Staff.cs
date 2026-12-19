@@ -1,13 +1,18 @@
 using System.Numerics;
+using Meitou.Data.World;
 using Meitou.Simulation;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Population;
 
 namespace OutpostServices.Core;
 
-/// <summary>One squad of a building's staff: a role and its SQUAD_TEMPLATE (KenshiShop's; the template decides the members and the AI package).</summary>
-public sealed record StaffSquad(string Role, string Template);
+/// <summary>
+/// One squad of a building's staff: a role, its SQUAD_TEMPLATE (KenshiShop's; the template decides the members) and the AI package KenshiShop's
+/// RoleAI gave the role (trader 10000/10001, guard 10002, chief 10003, undertaker 12001); null keeps the template's.
+/// </summary>
+public sealed record StaffSquad(string Role, string Template, string? Package = null);
 
 /// <summary>
 /// The staff of the mod's buildings, NPC squads of the mod's faction as in KenshiShop (author 17-18.12: no squads of the player's faction).
@@ -23,14 +28,23 @@ public sealed class Staff
 
     readonly string _modId;
     readonly PopulationSystem _population;
+    readonly Action<SimCommand> _enqueue;
+    readonly Func<long> _tick;
     readonly Dictionary<int, string> _state = [];
     readonly HashSet<string> _checked = new(StringComparer.Ordinal);
+    readonly Dictionary<int, (string Site, BuildingEntry Entry, StaffSquad Squad)> _known = [];
+    readonly Dictionary<string, StaffHome.Built> _homes = new(StringComparer.Ordinal);
+    readonly HashSet<int> _held = [];
+    readonly HashSet<int> _packaged = [];
+    readonly Dictionary<int, TownBuilding> _homed = [];
     int _lastHour = -1;
 
-    public Staff(string modId, PopulationSystem population)
+    public Staff(string modId, PopulationSystem population, Action<SimCommand> enqueue, Func<long> tick)
     {
         _modId = modId;
         _population = population;
+        _enqueue = enqueue;
+        _tick = tick;
     }
 
     /// <summary>Gives the building each staff role it lacks (spawned once; a role whose tagged platoon exists is only noted).</summary>
@@ -44,6 +58,7 @@ public sealed class Staff
                 if (_checked.Add(tag))
                     OsLog.Info("STAFF_FOUND", $"building={entry.Module.Name} site={site.Id} role={squad.Role} platoon={existing.Id}"
                         + $" template={existing.TemplateId} faction={existing.Faction} reason={reason}");
+                Keep(world, existing.Id, site, entry, squad);
                 continue;
             }
 
@@ -68,6 +83,68 @@ public sealed class Staff
             OsLog.Info("STAFF_SPAWN", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
                 + $" platoon={id} faction={platoon.Faction} home_site={home} ({homeName}, {homeDistance:F0} away)"
                 + $" package={platoon.Package ?? "-"} at={platoon.Position.X:F0},{platoon.Position.Y:F0} reason={reason}");
+            Keep(world, id, site, entry, squad);
+        }
+    }
+
+    /// <summary>
+    /// Notes the platoon as staff of the building and holds it in the mod's name (Meitou: no more trips between towns, so it does not leave for
+    /// the home town it had to be given; loaded, its members still run their package). Once per session per platoon.
+    /// </summary>
+    void Keep(World world, int platoon, BuildSite site, BuildingEntry entry, StaffSquad squad)
+    {
+        _known[platoon] = (site.Id, entry, squad);
+        if (!_held.Add(platoon)) return;
+
+        bool held = PopulationSystem.HoldPlatoon(world, platoon, _modId, true);
+        OsLog.Info("STAFF_HOLD", $"building={entry.Module.Name} role={squad.Role} platoon={platoon} held={held}"
+            + (held ? "" : " (refused: already held by another mod, or a town's/campaign's platoon)"));
+    }
+
+    /// <summary>
+    /// Gives each known staff squad its home (the building as a town building, <see cref="StaffHome"/>) and its package once it is in the world:
+    /// the home on the platoon away from the world and on the squad and its AI board; the package by Meitou's <c>SetSquadPackages</c> (taken by
+    /// NPC squads, saved with them). Home again after a load (Meitou saves no home for a mod's platoon). Logged once per squad.
+    /// </summary>
+    void Settle(World world, Platoon platoon)
+    {
+        if (!_known.TryGetValue(platoon.Id, out var known) || world.Buildings.Find(known.Site) is not { } site) return;
+
+        if (!_homes.TryGetValue(known.Site, out var built))
+        {
+            built = StaffHome.Build(world, _population.Data, site, known.Entry);
+            _homes[known.Site] = built;
+            OsLog.Info("STAFF_HOME_BUILT", $"building={known.Entry.Module.Name} site={known.Site} shop={known.Entry.Module.IsShop}"
+                + $" bar={known.Entry.Module.IsBar} shopkeeper_nodes={built.Shopkeeper} general_nodes={built.General}"
+                + $" guard_nodes={built.Guard} beds={built.Beds} furniture_spots={built.Furniture}");
+        }
+
+        var home = built.Home;
+        if (platoon.Stored is { } stored && !ReferenceEquals(stored.HomeBuilding, home)) stored.HomeBuilding = home;
+        if (platoon.SquadId < 0 || world.Squads.Find(platoon.SquadId) is not { } squad) return;
+
+        if (!ReferenceEquals(squad.HomeBuilding, home) || squad.Ai is { } b && !ReferenceEquals(b.OwnHome, home))
+        {
+            squad.HomeBuilding = home;
+            if (squad.Ai is { } board)
+            {
+                board.OwnHome = home;
+                board.Home = home;
+            }
+
+            if (!_homed.TryGetValue(squad.Id, out var was) || !ReferenceEquals(was, home))
+            {
+                _homed[squad.Id] = home;
+                OsLog.Info("STAFF_HOME", $"building={known.Entry.Module.Name} role={known.Squad.Role} platoon={platoon.Id} squad={squad.Id}"
+                    + $" board={(squad.Ai is null ? "later" : "set")} town={squad.Town}");
+            }
+        }
+
+        if (known.Squad.Package is { } package && _packaged.Add(squad.Id))
+        {
+            _enqueue(new SetSquadPackages(squad.Id, [new SquadPackage(0, package)]) { Tick = _tick() });
+            OsLog.Info("STAFF_PACKAGE", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} package={package}"
+                + $" was={platoon.Package ?? "-"}");
         }
     }
 
@@ -83,6 +160,8 @@ public sealed class Staff
 
             string siteId = tag.Split('|')[0];
             if (world.Buildings.Find(siteId) is not { } site) continue;
+
+            Settle(world, platoon);
 
             var (state, distance, members, alive) = Where(world, platoon, site);
             if (!_state.TryGetValue(platoon.Id, out var before) || before != state)

@@ -24,4 +24,9 @@ public interface IBuildingModule
 
     /// <summary>The building's staff squads (NPC of the mod's faction); empty for none. 0.1.01-test4: only the bar.</summary>
     IReadOnlyList<StaffSquad> Staff { get; }
+
+    /// <summary>The home's flags for its staff (Meitou's TownBuilding.IsShop / IsBar): a shop or a bar for the AI.</summary>
+    bool IsShop { get; }
+
+    bool IsBar { get; }
 }

@@ -5,6 +5,7 @@ public sealed class BuildingEntry(IBuildingModule module)
 {
     public IBuildingModule Module { get; } = module;
     public FurnitureLayout? Layout { get; set; }
+    public IReadOnlyList<StaffNode> Nodes { get; set; } = [];
     public bool Enabled { get; private set; } = true;
 
     public void Fail(string stage, Exception e)
@@ -35,13 +36,14 @@ public static class ModuleLoader
                     continue;
                 }
 
+                entry.Nodes = StaffHome.LoadNodes(Path.Combine(modFolder, "buildings", module.Name, "posts.json"));
                 string path = Path.Combine(modFolder, "buildings", module.Name, "furniture.json");
                 entry.Layout = FurnitureLayout.Load(path);
                 if (!string.Equals(entry.Layout.Building, module.Record, StringComparison.Ordinal))
                     throw new InvalidDataException($"furniture.json is for {entry.Layout.Building}, not {module.Record}");
                 OsLog.Info("MODULE_READY", $"building={module.Name} record={module.Record} furniture={entry.Layout.Pieces.Count}"
                     + $" outside={entry.Layout.Pieces.Count(p => p.Outside)} roof={entry.Layout.Pieces.Count(p => p.Roof)}"
-                    + $" split={module.SplitSeating}");
+                    + $" split={module.SplitSeating} nodes={entry.Nodes.Count} staff={module.Staff.Count}");
             }
             catch (Exception e)
             {

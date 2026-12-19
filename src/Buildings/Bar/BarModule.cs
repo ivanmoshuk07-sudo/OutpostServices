@@ -9,6 +9,8 @@ public sealed class BarModule : IBuildingModule
     public string Record => "100-KenshiShop.mod";
     public bool HasFurniture => true;
     public bool SplitSeating => true;
+    public bool IsShop => true;
+    public bool IsBar => true;
     public IReadOnlyList<StaffSquad> Staff { get; } =
-        [new("trader", "300-KenshiShop.mod"), new("guard", "7800-KenshiShop.mod")];
+        [new("trader", "300-KenshiShop.mod", "10000-KenshiShop.mod"), new("guard", "7800-KenshiShop.mod", "10002-KenshiShop.mod")];
 }

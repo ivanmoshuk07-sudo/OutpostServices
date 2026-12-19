@@ -1,0 +1,8 @@
+{
+  "source":"KenshiShop Core/NPC/PostData.lua robotics",
+  "nodes":[
+    {"index":1,"source":"41545-rebirth-INGAME","id":"1180-gamedata.base","kind":0,"floor":0,"p":[16.0284805,5.18566895,-51.2604027],"q":[-0.925333381,7.59027827e-08,-0.37915355,3.12138511e-08]},
+    {"index":2,"source":"41547-rebirth-INGAME","id":"1184-gamedata.base","kind":1,"floor":0,"p":[-4.48045778,5.16345215,-4.98025513],"q":[0.515870452,-4.09781933e-08,-0.856666267,7.16681825e-08]},
+    {"index":3,"source":"41549-rebirth-INGAME","id":"1186-gamedata.base","kind":2,"floor":0,"p":[-19.7822571,5.14318848,-27.304081],"q":[0.151652753,-1.02445483e-08,-0.988433599,8.18399712e-08]}
+  ]
+}
