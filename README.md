@@ -1,4 +1,4 @@
-# OutpostServices 0.1.01-test11
+# OutpostServices 0.1.01-test12
 
 Kenshi mod for **Meitou** (0.36.x): services for the player's outpost — shops, bar, police, waystation, crematorium, run by NPC.
 A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of KenshiShop.mod, so research and buildings are the same.
@@ -22,10 +22,10 @@ A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records stay those of Kensh
 - One guard per floor (test6): two guard squads of one member, each homed with all of its floor's guard posts (test10: test7's 30-minute rotation removed, it broke the AI)
   Node spots face as Meitou lays nodes (yaw - 90°).
 - Staff platoons are held by the mod (`HoldPlatoon`: no trips to the home town Meitou made them take), get KenshiShop's RoleAI packages
-  (bartender 10000, guards 10002) and a home: the building as a town building with the vanilla layout's shopkeeper / general / guard nodes
+  and a home: the building as a town building with the vanilla layout's shopkeeper / general / guard nodes
   (`buildings/<Building>/posts.json`, from KenshiShop PostData), its beds and seats. Log: `OS_STAFF_HOLD`, `OS_STAFF_HOME_BUILT`, `OS_STAFF_HOME`,
-  `OS_STAFF_PACKAGE`. Guard package 10002 is rebuilt in the data phase (test11): vanilla Static guard- building (task 38) instead of
-  KSB2 Indoor guard, plus attack enemies, law enforcer, investigate alarms and get rid of intruders (`OS_PACKAGE_EDIT`). Each member keeps a first aid and a robotics repair kit (test9, KenshiShop Supplies): `OS_STAFF_KIT`.
+  `OS_STAFF_PACKAGE`. Staff packages are new records in the data phase, goals in vanilla order (test12): `1-OutpostServices.mod` guard
+  (vanilla town guard, post 24 h), `2-OutpostServices.mod` bartender (vanilla Shop-24hr + Shopkeeper) (`OS_PACKAGE_ADD`). Each member keeps a first aid and a robotics repair kit (test9, KenshiShop Supplies): `OS_STAFF_KIT`.
 
 ## Test mode
 A `test_mode.txt` file in the mod folder (test archives `*_testmode.zip`) makes the research 200–207 level 1, 1 hour and free, and the
