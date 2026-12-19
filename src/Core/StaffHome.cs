@@ -41,28 +41,25 @@ public static class StaffHome
     /// <summary>The NodeType the outside-door spot carries (a guard post node is 2), so the post change can tell it from the inside posts.</summary>
     public const int OutsideNode = 102;
 
-    /// <summary>How far outside the door the spot stands, along the line from the building's centre through the door (units).</summary>
-    const float DoorStep = 25f;
-
     /// <summary>
-    /// The chief's day post (KenshiShop: a node outside the building's door, the door's outward approach): the building's first door fixture moved
-    /// DoorStep further from the building's centre, facing out. None when the building has no door fixture. OS_STAFF_DOOR.
+    /// The chief's day post (KenshiShop: a node outside the building's door, the door's outward approach): Meitou's point past the building's first
+    /// door (DoorPoints.PastFirstDoor: the door's outer point pushed out again, where the engine sends an animal the building keeps out), facing away
+    /// from the building. test23: a player building's door fixture stands at the building's own position (log 09:11), so test22's step from it was
+    /// wrong. None when the building has no door data. OS_STAFF_DOOR.
     /// </summary>
     static IEnumerable<HomeSpot> OutsideDoor(World world, BuildSite site, string building)
     {
         var door = world.Fixtures.OfBuilding(site.Id).FirstOrDefault(f => f.Kind == Meitou.Simulation.Locks.FixtureKind.Door);
-        if (door is null)
+        if (door is null || world.Fixtures.DoorSpotOf(door) is not { } spot
+            || Meitou.Simulation.Locks.DoorPoints.PastFirstDoor(world, door) is not { } at)
         {
-            OsLog.Error("STAFF_DOOR", $"building={building} site={site.Id} reason=no-door-fixture");
+            OsLog.Error("STAFF_DOOR", $"building={building} site={site.Id} reason={(door is null ? "no-door-fixture" : "no-door-data")}");
             yield break;
         }
 
-        var out2 = new Vector2(door.Position.X - site.Position.X, door.Position.Z - site.Position.Z);
-        if (out2.LengthSquared() < 1e-4f) out2 = new Vector2(MathF.Sin(door.Yaw), MathF.Cos(door.Yaw));
-        out2 = Vector2.Normalize(out2);
-        var at = new Vector3(door.Position.X + out2.X * DoorStep, door.Position.Y, door.Position.Z + out2.Y * DoorStep);
-        float yaw = MathF.Atan2(out2.X, out2.Y);
-        OsLog.Info("STAFF_DOOR", $"building={building} site={site.Id} door={door.Position.X:F0},{door.Position.Y:F0},{door.Position.Z:F0}"
+        var away = Meitou.Simulation.Locks.DoorPoints.Away(spot, door.Position);
+        float yaw = MathF.Atan2(away.X, away.Y);
+        OsLog.Info("STAFF_DOOR", $"building={building} site={site.Id} door_centre={spot.Centre.X:F0},{spot.Centre.Y:F0},{spot.Centre.Z:F0}"
             + $" post={at.X:F0},{at.Y:F0},{at.Z:F0} from_centre={Vector2.Distance(new(site.Position.X, site.Position.Z), new(at.X, at.Z)):F0}");
         yield return new HomeSpot(HomeSpotKind.Guard, at, yaw) { NodeType = OutsideNode, Floor = 0 };
     }

@@ -66,6 +66,7 @@ public sealed class Staff
     // post claim (AiMind.HomeGuardPost, read by the post goal's walk; Meitou keeps a claim made this tick for the running goal and keeps a free
     // kept one at the next) instead of test7's home swap.
     readonly Dictionary<int, int> _rotated = [];
+    readonly Dictionary<int, string> _waitGoal = [];
 
     public Staff(string modId, PopulationSystem population, Action<SimCommand> enqueue, Func<long> tick)
     {
@@ -289,7 +290,24 @@ public sealed class Staff
         {
             if (!world.Characters.TryResolveNext(member, out int slot) || world.Characters.Cold(slot) is not { Ai: { } mind }) continue;
             _posts[squad.Id] = pick;
-            if (mind.Goal?.Task.Type is not (TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly)) continue;
+            if (mind.Goal?.Task.Type is not (TaskType.StandAtGuardNodeHomebuilding or TaskType.StandAtGuardNodeHomebuildingIndoorsOnly))
+            {
+                // test23: the chief's post is set only while his goal is the post goal; which goal holds him meanwhile is logged on each change.
+                if (known.Squad.DayOutside)
+                {
+                    string goal = mind.Goal?.Task.Type.ToString() ?? "none";
+                    if (!_waitGoal.TryGetValue(slot, out string? last) || last != goal)
+                    {
+                        _waitGoal[slot] = goal;
+                        OsLog.Info("STAFF_POST_WAIT", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} goal={goal}"
+                            + $" hour={world.GameHours:F2}");
+                    }
+                }
+
+                continue;
+            }
+
+            _waitGoal.Remove(slot);
             if (mind.HomeGuardPost is { } claim && ReferenceEquals(claim.Building, home) && claim.Index == index) continue;
 
             mind.HomeGuardPost = new SeatClaim(home, index);
