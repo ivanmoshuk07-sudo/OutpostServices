@@ -1,7 +1,7 @@
 """Data checks for OutpostServices (no game, no .NET needed).
 
 Usage: python3 tests/data_check.py [KenshiShop/scripts]
-- furniture.json of every building: counts, floors and roofs as KenshiShop (456 pieces, 76 roof).
+- furniture.json of every building: counts, floors and roofs as KenshiShop (460 pieces, 76 roof; police 65 from KenshiShop 1.1.5-test12).
 - the C# transform (System.Numerics: Vector3.Transform, q1*q2) matches KenshiShop Transform.world (run with texlua) on every piece.
 """
 import json, math, subprocess, sys
@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {'Bar': ('100-KenshiShop.mod', 98), 'Engineering': ('101-KenshiShop.mod', 44), 'Armour': ('102-KenshiShop.mod', 61),
-            'Weapons': ('103-KenshiShop.mod', 68), 'Robotics': ('104-KenshiShop.mod', 17), 'Police': ('105-KenshiShop.mod', 61),
+            'Weapons': ('103-KenshiShop.mod', 68), 'Robotics': ('104-KenshiShop.mod', 17), 'Police': ('105-KenshiShop.mod', 65),
             'Waystation': ('107-KenshiShop.mod', 107)}
 
 def qmul(a, b):  # (w,x,y,z) Hamilton product, as System.Numerics operator*
@@ -35,8 +35,8 @@ def main():
         total += count; roofs += sum(o['roof'] for o in objs)
         pieces[record] = objs
         print(f'{name}: {count} pieces, outside={sum(o["outside"] for o in objs)}, roof={sum(o["roof"] for o in objs)}')
-    assert total == 456 and roofs == 76, (total, roofs)
-    print('furniture totals OK: 456 pieces, 76 roof')
+    assert total == 460 and roofs == 76, (total, roofs)
+    print('furniture totals OK: 460 pieces, 76 roof')
 
     if len(sys.argv) > 1:
         origin, rot = (1234.5, 67.25, -890.75), (0.8660254, 0.0, 0.5, 0.0)

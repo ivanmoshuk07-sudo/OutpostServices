@@ -2,7 +2,7 @@ using OutpostServices.Core;
 
 namespace OutpostServices.Buildings;
 
-/// <summary>Police watchtower (KenshiShop 105): 61 pieces, all NPC.</summary>
+/// <summary>Police watchtower (KenshiShop 105): 65 pieces (KenshiShop 1.1.5-test12 interior, test27), all NPC.</summary>
 public sealed class PoliceModule : IBuildingModule
 {
     public string Name => "Police";
