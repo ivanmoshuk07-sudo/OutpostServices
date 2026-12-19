@@ -13,5 +13,10 @@ public sealed class BarModule : IBuildingModule
     public bool IsBar => true;
     public bool StaffSleeps => false;
     public IReadOnlyList<StaffSquad> Staff { get; } =
-        [new("trader", "300-KenshiShop.mod", "10000-KenshiShop.mod"), new("guard", "7800-KenshiShop.mod", "10002-KenshiShop.mod")];
+        [
+            new("trader", "300-KenshiShop.mod", "10000-KenshiShop.mod"),
+            // One guard per floor, as KenshiShop's PostDuty ("KS: Охрана (1/2 этаж)").
+            new("guard1", "7800-KenshiShop.mod", "10002-KenshiShop.mod", MaxMembers: 1, GuardFloor: 0),
+            new("guard2", "7800-KenshiShop.mod", "10002-KenshiShop.mod", MaxMembers: 1, GuardFloor: 1),
+        ];
 }

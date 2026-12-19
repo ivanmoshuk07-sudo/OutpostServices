@@ -11,8 +11,11 @@ namespace OutpostServices.Core;
 /// <summary>
 /// One squad of a building's staff: a role, its SQUAD_TEMPLATE (KenshiShop's; the template decides the members) and the AI package KenshiShop's
 /// RoleAI gave the role (trader 10000/10001, guard 10002, chief 10003, undertaker 12001); null keeps the template's.
+/// <para><paramref name="MaxMembers"/> caps the squad (Meitou's SpawnPlatoon maxMembers); <paramref name="GuardFloor"/> gives the squad's home only the
+/// guard posts of that floor and no other spots, so each guard keeps to his floor as KenshiShop's PostDuty did (author 18.12: guards were not
+/// split by floor in one squad).</para>
 /// </summary>
-public sealed record StaffSquad(string Role, string Template, string? Package = null);
+public sealed record StaffSquad(string Role, string Template, string? Package = null, int MaxMembers = 0, int? GuardFloor = null);
 
 /// <summary>
 /// The staff of the mod's buildings, NPC squads of the mod's faction as in KenshiShop (author 17-18.12: no squads of the player's faction).
@@ -70,7 +73,9 @@ public sealed class Staff
                 continue;
             }
 
-            int id = _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax);
+            int id = squad.MaxMembers > 0
+                ? _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax, 0, squad.MaxMembers)
+                : _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax);
             if (id < 0 || world.Platoons.Find(id) is not { } platoon)
             {
                 OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
@@ -110,11 +115,12 @@ public sealed class Staff
     {
         if (!_known.TryGetValue(platoon.Id, out var known) || world.Buildings.Find(known.Site) is not { } site) return;
 
-        if (!_homes.TryGetValue(known.Site, out var built))
+        string homeKey = known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all");
+        if (!_homes.TryGetValue(homeKey, out var built))
         {
-            built = StaffHome.Build(world, _population.Data, site, known.Entry);
-            _homes[known.Site] = built;
-            OsLog.Info("STAFF_HOME_BUILT", $"building={known.Entry.Module.Name} site={known.Site} shop={known.Entry.Module.IsShop}"
+            built = StaffHome.Build(world, _population.Data, site, known.Entry, known.Squad.GuardFloor);
+            _homes[homeKey] = built;
+            OsLog.Info("STAFF_HOME_BUILT", $"building={known.Entry.Module.Name} site={known.Site} for={(known.Squad.GuardFloor is { } gf ? "guard floor " + gf : "all")} shop={known.Entry.Module.IsShop}"
                 + $" bar={known.Entry.Module.IsBar} shopkeeper_nodes={built.Shopkeeper} general_nodes={built.General}"
                 + $" guard_nodes={built.Guard} beds={built.Beds} (sleeps={known.Entry.Module.StaffSleeps}) furniture_spots={built.Furniture}");
         }

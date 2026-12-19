@@ -38,13 +38,15 @@ public static class StaffHome
 
     public sealed record Built(TownBuilding Home, int Shopkeeper, int General, int Guard, int Beds, int Furniture);
 
-    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry)
+    /// <param name="guardFloor">Set: only the guard posts of that floor, no other spots (one guard per floor); null: every spot.</param>
+    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry, int? guardFloor = null)
     {
         var spots = new List<HomeSpot>();
         int shop = 0, general = 0, guard = 0, beds = 0;
         var r = Quaternion.Normalize(site.Rotation);
         foreach (var node in entry.Nodes)
         {
+            if (guardFloor is { } floor && (node.Kind != 2 || node.Floor != floor)) continue;
             var kind = node.Kind switch { 0 => HomeSpotKind.Shopkeeper, 2 => HomeSpotKind.Guard, _ => HomeSpotKind.General };
             if (kind == HomeSpotKind.Shopkeeper) shop++;
             else if (kind == HomeSpotKind.Guard) guard++;
@@ -54,7 +56,7 @@ public static class StaffHome
 
         var furniture = new List<HomeSpot>();
         var bedCache = new Dictionary<string, bool>();
-        foreach (var child in world.Buildings.All)
+        foreach (var child in guardFloor is null ? world.Buildings.All : [])
         {
             if (!string.Equals(child.Parent, site.Id, StringComparison.Ordinal) || child.Destroyed || !child.Complete) continue;
             if (data.Db.Find(child.Record) is not { } record) continue;
