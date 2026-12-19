@@ -38,13 +38,44 @@ public static class StaffHome
 
     public sealed record Built(TownBuilding Home, int Shopkeeper, int General, int Guard, int Beds, int Furniture);
 
+    /// <summary>The NodeType the outside-door spot carries (a guard post node is 2), so the post change can tell it from the inside posts.</summary>
+    public const int OutsideNode = 102;
+
+    /// <summary>How far outside the door the spot stands, along the line from the building's centre through the door (units).</summary>
+    const float DoorStep = 25f;
+
+    /// <summary>
+    /// The chief's day post (KenshiShop: a node outside the building's door, the door's outward approach): the building's first door fixture moved
+    /// DoorStep further from the building's centre, facing out. None when the building has no door fixture. OS_STAFF_DOOR.
+    /// </summary>
+    static IEnumerable<HomeSpot> OutsideDoor(World world, BuildSite site, string building)
+    {
+        var door = world.Fixtures.OfBuilding(site.Id).FirstOrDefault(f => f.Kind == Meitou.Simulation.Locks.FixtureKind.Door);
+        if (door is null)
+        {
+            OsLog.Error("STAFF_DOOR", $"building={building} site={site.Id} reason=no-door-fixture");
+            yield break;
+        }
+
+        var out2 = new Vector2(door.Position.X - site.Position.X, door.Position.Z - site.Position.Z);
+        if (out2.LengthSquared() < 1e-4f) out2 = new Vector2(MathF.Sin(door.Yaw), MathF.Cos(door.Yaw));
+        out2 = Vector2.Normalize(out2);
+        var at = new Vector3(door.Position.X + out2.X * DoorStep, door.Position.Y, door.Position.Z + out2.Y * DoorStep);
+        float yaw = MathF.Atan2(out2.X, out2.Y);
+        OsLog.Info("STAFF_DOOR", $"building={building} site={site.Id} door={door.Position.X:F0},{door.Position.Y:F0},{door.Position.Z:F0}"
+            + $" post={at.X:F0},{at.Y:F0},{at.Z:F0} from_centre={Vector2.Distance(new(site.Position.X, site.Position.Z), new(at.X, at.Z)):F0}");
+        yield return new HomeSpot(HomeSpotKind.Guard, at, yaw) { NodeType = OutsideNode, Floor = 0 };
+    }
+
     /// <summary>How many guard posts the floor has (KenshiShop PostData).</summary>
     public static int GuardPosts(BuildingEntry entry, int floor) => entry.Nodes.Count(n => n.Kind == 2 && n.Floor == floor);
 
     /// <param name="guardFloor">Set: only the guard posts of that floor, no other spots (one guard per floor); null: every spot.</param>
     /// <param name="post">With <paramref name="guardFloor"/>: only that one post of the floor's list (KenshiShop's PostDuty moved a guard to the
     /// next post of his floor every 30 game minutes); null: all of the floor's posts.</param>
-    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry, int? guardFloor = null, int? post = null)
+    /// <param name="outsideDoor">test22 (police chief by day): one more guard spot outside the building's door, NodeType OutsideNode.</param>
+    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry, int? guardFloor = null, int? post = null,
+        bool outsideDoor = false)
     {
         var spots = new List<HomeSpot>();
         int shop = 0, general = 0, guard = 0, beds = 0;
@@ -65,6 +96,8 @@ public static class StaffHome
                 Floor = node.Floor,
             });
         }
+
+        if (outsideDoor) spots.AddRange(OutsideDoor(world, site, entry.Module.Name));
 
         var furniture = new List<HomeSpot>();
         var bedCache = new Dictionary<string, bool>();

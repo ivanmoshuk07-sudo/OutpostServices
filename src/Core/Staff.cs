@@ -18,7 +18,10 @@ namespace OutpostServices.Core;
 /// guard posts of that floor and no other spots, so each guard keeps to his floor as KenshiShop's PostDuty did (author 18.12: guards were not
 /// split by floor in one squad).</para>
 /// </summary>
-public sealed record StaffSquad(string Role, string Template, string? Package = null, int MaxMembers = 0, int? GuardFloor = null);
+/// <param name="DayOutside">test22 (KenshiShop police chief, PostDuty): from 6 to 23 the post is outside the building's door, from 23 to 6 one of
+/// the floor's guard posts (the next each night); changed at the shift, not every 30 minutes.</param>
+public sealed record StaffSquad(string Role, string Template, string? Package = null, int MaxMembers = 0, int? GuardFloor = null,
+    bool DayOutside = false);
 
 /// <summary>
 /// The staff of the mod's buildings, NPC squads of the mod's faction as in KenshiShop (author 17-18.12: no squads of the player's faction).
@@ -143,7 +146,7 @@ public sealed class Staff
         bool firstOfKind = !_homes.Keys.Any(k => k.StartsWith(known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|", StringComparison.Ordinal));
         if (!_homes.TryGetValue(homeKey, out var built))
         {
-            built = StaffHome.Build(world, _population.Data, site, known.Entry, known.Squad.GuardFloor, post);
+            built = StaffHome.Build(world, _population.Data, site, known.Entry, known.Squad.GuardFloor, post, known.Squad.DayOutside);
             _homes[homeKey] = built;
             if (firstOfKind)
             OsLog.Info("STAFF_HOME_BUILT", $"building={known.Entry.Module.Name} site={known.Site} for={(known.Squad.GuardFloor is { } gf ? "guard floor " + gf : "all")} shop={known.Entry.Module.IsShop}"
@@ -188,7 +191,7 @@ public sealed class Staff
             StaffStock.Reset(world, squad, home, known.Entry.Module.Name);
             StaffStock.Watch(world, squad, known.Entry.Module.Name);
         }
-        if (known.Squad.GuardFloor is not null) Rotate(world, squad, home, known);
+        if (known.Squad.GuardFloor is not null || known.Squad.DayOutside) Rotate(world, squad, home, known);
         Treat(world, squad, known);
 
         if (known.Squad.Package is { } package && _packaged.Add(squad.Id))
@@ -254,12 +257,34 @@ public sealed class Staff
     void Rotate(World world, Squad squad, TownBuilding home, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
     {
         var guards = new List<int>();
+        int outside = -1;
         for (int i = 0; i < home.Spots.Count; i++)
-            if (home.Spots[i].Kind == HomeSpotKind.Guard) guards.Add(i);
-        if (guards.Count == 0) return;
+        {
+            if (home.Spots[i].Kind != HomeSpotKind.Guard) continue;
+            if (known.Squad.DayOutside && home.Spots[i].NodeType == StaffHome.OutsideNode) outside = i;
+            else guards.Add(i);
+        }
 
-        int pick = (int)Math.Floor(world.GameHours * 2) % guards.Count;
-        int index = guards[pick];
+        if (guards.Count == 0 && outside < 0) return;
+
+        int pick, index, count;
+        if (known.Squad.DayOutside)
+        {
+            // The chief: outside the door by day (6-23), inside on a guard post by night, the next post each night (KenshiShop PostDuty).
+            double hour = world.GameHours % 24;
+            bool day = hour >= 6 && hour < 23;
+            int night = (int)Math.Floor((world.GameHours - 23) / 24);
+            if (day && outside >= 0) (pick, index, count) = (0, outside, 1);
+            else if (guards.Count > 0) (pick, count) = (((night % guards.Count) + guards.Count) % guards.Count, guards.Count);
+            else (pick, index, count) = (0, outside, 1);
+            index = day && outside >= 0 ? outside : guards.Count > 0 ? guards[pick] : outside;
+        }
+        else
+        {
+            pick = (int)Math.Floor(world.GameHours * 2) % guards.Count;
+            index = guards[pick];
+            count = guards.Count;
+        }
         foreach (var member in squad.Members)
         {
             if (!world.Characters.TryResolveNext(member, out int slot) || world.Characters.Cold(slot) is not { Ai: { } mind }) continue;
@@ -273,7 +298,8 @@ public sealed class Staff
             if (!_rotated.TryGetValue(slot, out int was) || was != index)
             {
                 _rotated[slot] = index;
-                OsLog.Info("STAFF_POST", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} post={pick + 1}/{guards.Count}"
+                string where = index == outside ? "outside-door" : $"inside {pick + 1}/{count}";
+                OsLog.Info("STAFF_POST", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} post={where}"
                     + $" hour={world.GameHours:F2}");
             }
         }

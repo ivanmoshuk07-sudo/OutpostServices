@@ -12,5 +12,9 @@ public sealed class PoliceModule : IBuildingModule
     public bool IsShop => false;
     public bool IsBar => false;
     public bool StaffSleeps => true;
-    public IReadOnlyList<StaffSquad> Staff { get; } = [];
+    /// <summary>test22: the chief (KenshiShop 310, one), the guard posts of floor 0 by night and outside the door by day.</summary>
+    public IReadOnlyList<StaffSquad> Staff { get; } =
+    [
+        new("chief", "310-KenshiShop.mod", StaffPackages.ChiefPackage, MaxMembers: 1, GuardFloor: 0, DayOutside: true),
+    ];
 }

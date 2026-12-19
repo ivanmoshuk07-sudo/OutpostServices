@@ -13,6 +13,7 @@ public static class StaffPackages
 {
     public const string GuardPackage = "1-OutpostServices.mod";
     public const string TraderPackage = "2-OutpostServices.mod";
+    public const string ChiefPackage = "3-OutpostServices.mod";
     static readonly string[] Lists = ["Leader AI Goals", "Squad AI Goals", "Squad2 AI Goals"];
     static int _nextTask = 100;
 
@@ -41,12 +42,25 @@ public static class StaffPackages
         ("1170-gamedata.base", 0, 24, 0, 2),     // Shopkeeper
     ];
 
+    /// <summary>The police chief (test22, author 19.12): the bar guard's order, Protect allies as its stay-in-town kind (KenshiShop 10003).</summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] Chief =
+    [
+        ("2826-gamedata.base", 0, 100, 0, 3),    // Attack enemies- but don't leave town
+        ("1535072-rebirth.mod", 0, 24, 0, 3),    // protect allies - dont leave town
+        ("1360-gamedata.base", 0, 100, 0, 2),    // Medic
+        ("7603-KenshiShop.mod", 0, 24, 0, 2),    // KS Robotics repair
+        ("959-gamedata.base", 0, 0, 0, 2),       // Law enforcer
+        ("12608-gamedata.base", 0, 24, 10, 2),   // Investigate alarms
+        ("1188-gamedata.base", 0, 24, 0, 2),     // Static guard- building, 24 hours (the post changes at 6 and 23, Staff.Rotate)
+    ];
+
     static readonly Dictionary<(string, int), string> Copies = [];
 
     public static void Apply(ModDataContext context)
     {
         Add(context, GuardPackage, "OS Guard 24h", Guard);
         Add(context, TraderPackage, "OS Trader 24h", Trader);
+        Add(context, ChiefPackage, "OS Police chief", Chief);
     }
 
     /// <summary>The task to list for a goal at a priority: the goal itself if its merged priority matches, else one copy per goal and priority.</summary>
