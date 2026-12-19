@@ -89,6 +89,15 @@ public sealed class Ownership
             + $" player_faction={player} npc_faction={npcFaction}");
     }
 
+    /// <summary>test32 (leaving the town): the building and every piece of it to <paramref name="faction"/>; returns how many changed.</summary>
+    public int GiveAll(World world, BuildSite site, int faction)
+    {
+        int changed = SetOwner(world, site, faction) ? 1 : 0;
+        foreach (var child in world.Buildings.All)
+            if (string.Equals(child.Parent, site.Id, StringComparison.Ordinal) && !child.Destroyed && SetOwner(world, child, faction)) changed++;
+        return changed;
+    }
+
     bool SetOwner(World world, BuildSite site, int faction)
     {
         var fixtures = world.Fixtures.OfBuilding(site.Id);

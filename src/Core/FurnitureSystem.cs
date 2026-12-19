@@ -12,7 +12,7 @@ namespace OutpostServices.Core;
 /// A finished building with any child site already (furniture placed before, by the mod or the player) gets no new furniture, only its owners
 /// again (<see cref="Ownership"/>), once per session.
 /// </summary>
-public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICharacterDeathObserver, Meitou.Simulation.Bodies.ILimbObserver, Meitou.Simulation.Bodies.IHealthChangeObserver
+public sealed class FurnitureSystem : IWorldReady, Meitou.Modding.IModSaveData, Meitou.Simulation.Bodies.ICharacterDeathObserver, Meitou.Simulation.Bodies.ILimbObserver, Meitou.Simulation.Bodies.IHealthChangeObserver
 {
     public const string NpcFactionId = "400-KenshiShop.mod";
     const int ScanTicks = 60;
@@ -38,7 +38,13 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICha
         _data = data;
         _buildings = buildings;
         _ownership = new Ownership(data);
+        if (staff is not null) staff.Modules = Find;
     }
+
+    /// <summary>test32: the buildings retired by "Уходим из города" go into the save.</summary>
+    public void Write(Stream stream) => _staff?.WriteRetired(stream);
+
+    public void Read(Stream stream) => _staff?.ReadRetired(stream);
 
     public void Ready(World world, bool fromSave)
     {
@@ -90,6 +96,13 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICha
             if (!site.Complete || site.Dismantling || site.Destroyed || site.Ruined) continue;
             if (_done.Contains(site.Id) || _failed.Contains(site.Id)) continue;
             if (Find(site.Record) is not { } entry) continue;
+            if (_staff?.Retired(site.Id) == true)
+            {
+                // test32: left by "Уходим из города": the player's, no furniture, owners or staff.
+                OsLog.Info("LEAVE_SKIP", $"building={entry.Module.Name} site={site.Id} reason=retired");
+                _done.Add(site.Id);
+                continue;
+            }
 
             try
             {
@@ -160,6 +173,12 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Simulation.Bodies.ICha
             int machines = 0;
             foreach (var child in world.Buildings.All)
                 if (string.Equals(child.Parent, id, StringComparison.Ordinal) && world.Machines.Find(child.Id) is not null) machines++;
+
+            if (_staff?.Retired(id) == true)
+            {
+                _pendingOwners.Remove(id);
+                continue;
+            }
 
             long waited = world.Tick - pending.PlacedTick;
             bool settled = machines > 0 && machines == pending.LastMachines;

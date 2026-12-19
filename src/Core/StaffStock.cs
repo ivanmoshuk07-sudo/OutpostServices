@@ -124,6 +124,17 @@ public static class StaffStock
         OsLog.Info("STOCK_REBIND", $"building={building} home={home.Key} stale={stale} rebound={fresh.Count} goods={machineGoods}");
     }
 
+    /// <summary>test32 (leaving the town): the building's stock fixtures go (Meitou's internal RemoveBuilding); the goods stay in the storages.</summary>
+    public static bool Drop(World world, string siteId)
+    {
+        string key = siteId + "@os_stock";
+        Due.Remove(key);
+        bool had = Registered.Remove(key) | world.Fixtures.OfBuilding(key).Any();
+        if (!had || Remove is null) return false;
+        Remove.Invoke(world.Fixtures, [world, key]);
+        return true;
+    }
+
     /// <summary>
     /// The trader's shop over the home's stock containers. Meitou makes it as a squad shop when it is made, or restored from a save, before the mod
     /// gives the squad its home (TradeSystem.MakeShop, ShopSave: no home building then), and keeps it so. test17 dropped it every time; after a load

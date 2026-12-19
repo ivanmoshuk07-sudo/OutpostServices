@@ -21,6 +21,7 @@ public static class StaffDialogue
     public const int HireAvailable = 1801;
     public const int HireNext = 1802;
     public const int HireEffect = 1803;
+    public const int LeaveEffect = 1804;
     const int PlayerMoney = 2;
     const int TakeMoney = 8;
     const int Price = 20000;
@@ -54,6 +55,16 @@ public static class StaffDialogue
         var yes = context.Edit("11401" + KS);
         yes.References["conditions"] = [.. yes.References.GetValueOrDefault("conditions") ?? [], new FcsReference(money, Price - 1, 0, 0)];
         yes.References["effects"] = [new FcsReference(take, Price, 0, 0), new FcsReference(hire, 0, 0, 0)];
+
+        // test32: "Да, уходим из города." (11301) leaves the town (code 1804, Staff.Leave).
+        if (context.Data.Find("11301" + KS) is not null)
+        {
+            var leave = Effect(context, "15" + OS, "OS leave the town", LeaveEffect);
+            var go = context.Edit("11301" + KS);
+            go.References["effects"] = [new FcsReference(leave, 0, 0, 0)];
+            context.Log($"OS_DIALOGUE_EDIT 11301: leaves the town ({LeaveEffect})");
+        }
+        else context.Log("OS_DIALOGUE_EDIT 11301 missing: no leave effect");
 
         context.Log($"OS_DIALOGUE_EDIT 11105: offered while a squad is left ({HireAvailable}), answers {night}/{day} by the next number ({HireNext});"
             + $" 11401: needs > {Price - 1} cat, takes {Price} (TAKE_MONEY), hires ({HireEffect})");
@@ -96,6 +107,13 @@ public static class StaffDialogue
         {
             OsLog.Info("HIRE_PAID", $"speaker={act.Speaker} target={act.Target} price={Price}");
             Staff.Current?.Hire(act.World, act.Speaker);
+        });
+        context.AddDialogueEffect(LeaveEffect, act =>
+        {
+            OsLog.Info("LEAVE_CONFIRMED", $"speaker={act.Speaker} target={act.Target}");
+            var staff = Staff.Current;
+            if (staff is null) return;
+            staff.Leave(act.World, staff.IsStaff(act.World, act.Speaker) ? act.Speaker : act.Target);
         });
     }
 

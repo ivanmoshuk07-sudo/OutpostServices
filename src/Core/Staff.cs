@@ -31,7 +31,7 @@ public sealed record StaffSquad(string Role, string Template, string? Package = 
 /// Logging is light (author 18.12): spawns, finds and failures; a squad's change between near / away / unloaded; one summary line per squad each
 /// game hour.
 /// </summary>
-public sealed class Staff
+public sealed partial class Staff
 {
     const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 150f;
     // KenshiShop Supplies.lua: each staff member keeps a first aid kit (item function 1) and a robotics repair kit (12). Meitou's medic finder
@@ -460,12 +460,14 @@ public sealed class Staff
     /// <summary>Notes where the staff is: a change of near / away / unloaded, and a summary each game hour.</summary>
     public void Watch(World world)
     {
+        Departing(world);
         int hour = (int)Math.Floor(world.GameHours);
         bool summary = hour != _lastHour;
         _lastHour = hour;
         foreach (var platoon in world.Platoons.All)
         {
             if (!platoon.ModTags.TryGetValue(_modId, out var tag)) continue;
+            if (tag.StartsWith(LeaveTag, StringComparison.Ordinal)) continue;
 
             string siteId = tag.Split('|')[0];
             if (world.Buildings.Find(siteId) is not { } site) continue;
