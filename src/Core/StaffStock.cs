@@ -187,7 +187,9 @@ public static class StaffStock
         int goods = 0;
         foreach (var id in shop.Containers)
             if (world.Fixtures.Find(id) is { Contents: { } grid }) goods += grid.Items.Count;
-        OsLog.Info(Seen.ContainsKey(squad.Id) ? "STOCK_FILL" : "STOCK_SHOP", $"building={building} squad={squad.Id} home_shop={shop.Building ?? "-"}"
+        // test20: a real fill (the fill count grew) is OS_STOCK_FILL; only the restock tick changed (a load counts ticks anew) is OS_STOCK_SCHEDULE.
+        string kind = !Seen.TryGetValue(squad.Id, out var before) ? "STOCK_SHOP" : shop.Fills != before.Fills ? "STOCK_FILL" : "STOCK_SCHEDULE";
+        OsLog.Info(kind, $"building={building} squad={squad.Id} home_shop={shop.Building ?? "-"}"
             + $" boxes={shop.Containers.Count} goods={goods} fills={shop.Fills} next_restock_tick={shop.NextRestockTick} now={world.Tick}");
         Seen[squad.Id] = (shop.Fills, shop.NextRestockTick);
     }
