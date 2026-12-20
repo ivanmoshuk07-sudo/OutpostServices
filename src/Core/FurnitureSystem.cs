@@ -12,7 +12,8 @@ namespace OutpostServices.Core;
 /// A finished building with any child site already (furniture placed before, by the mod or the player) gets no new furniture, only its owners
 /// again (<see cref="Ownership"/>), once per session.
 /// </summary>
-public sealed class FurnitureSystem : IWorldReady, Meitou.Modding.IModSaveData, Meitou.Simulation.Bodies.ICharacterDeathObserver, Meitou.Simulation.Bodies.ILimbObserver, Meitou.Simulation.Bodies.IHealthChangeObserver
+public sealed class FurnitureSystem : IWorldReady, Meitou.Modding.IModSaveData, Meitou.Simulation.Bodies.ICharacterDeathObserver, Meitou.Simulation.Bodies.ILimbObserver, Meitou.Simulation.Bodies.IHealthChangeObserver,
+    Meitou.Simulation.Locks.IBedFilter
 {
     public const string NpcFactionId = "400-KenshiShop.mod";
     const int ScanTicks = 60;
@@ -40,6 +41,13 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Modding.IModSaveData, 
         _ownership = new Ownership(data);
         if (staff is not null) staff.Modules = Find;
     }
+
+    /// <summary>
+    /// test48: the bed search asks here (IBedFilter, docs/modding.md "Bed search"): a sleeping staff member may take only its claimed bed
+    /// (<see cref="Staff.BedVerdict"/>); for everyone else, the player's characters included, the game's answer is returned unchanged. A pure read
+    /// of a dictionary replaced whole on the mod's tick, so safe on any thread.
+    /// </summary>
+    public bool Allows(World world, in Meitou.Simulation.Locks.BedAsk ask) => _staff?.BedVerdict(ask.Sleeper, ask.Bed) ?? ask.Allowed;
 
     /// <summary>test32: the buildings retired by "Уходим из города" go into the save.</summary>
     public void Write(Stream stream) => _staff?.WriteRetired(stream);

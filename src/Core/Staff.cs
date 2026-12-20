@@ -496,6 +496,7 @@ public sealed partial class Staff
                 foreach (var m in staffSquad.Members) _members.Add(m);
 
             Leash(world, platoon, site, tag);
+            GoalLog(world, platoon, site, tag);
             var (state, distance, members, alive) = Where(world, platoon, site);
             _state.TryGetValue(platoon.Id, out var before);
             // test25 (author 19.12): a patrol walks round the town, so its near/away flips are not logged; only the hourly line shows it.

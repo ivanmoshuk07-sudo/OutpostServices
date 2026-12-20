@@ -1,5 +1,7 @@
 using Meitou.Data.World;
+using System.Numerics;
 using Meitou.Simulation;
+using Meitou.Simulation.Ai;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
@@ -18,6 +20,39 @@ namespace OutpostServices.Core;
 public sealed partial class Staff
 {
     readonly Dictionary<CharacterId, string> _bedLogged = [];
+
+    /// <summary>
+    /// test48 (log 20.12 13:01: the weapons, armour and engineering traders walked 6 km off on 3105 and unloaded): the bed goal takes a "spare"
+    /// bed first (AiSystem.SpareBed), before the claimed one, when the home building has none under its own key (HomeBedClaims.HasBeds; our beds
+    /// are under each bed's site). For an NPC squad with a town that is FixtureRegistry.FindBedNpc's nearest free bed of squad.Town: the far
+    /// spawn town (273). The bed filter (IBedFilter, docs/modding.md "Bed search") therefore lets each sleeping staff member take only its
+    /// claimed bed and refuses every other; "" when it has none (then no bed goal). Replaced whole, never changed in place: the filter reads it
+    /// on any thread. Logged on change: OS_STAFF_BEDFILTER.
+    /// </summary>
+    volatile Dictionary<CharacterId, string> _bedOnly = [];
+
+    /// <summary>test48: the bed filter's answer for a sleeping staff member (its claimed bed only); null for anyone else (the game's answer stands).</summary>
+    internal bool? BedVerdict(CharacterId sleeper, string bed) =>
+        _bedOnly.TryGetValue(sleeper, out var only) ? string.Equals(only, bed, StringComparison.Ordinal) : null;
+
+    void FilterBeds(World world, Squad squad, Blackboard board, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
+    {
+        var map = _bedOnly;
+        Dictionary<CharacterId, string>? next = null;
+        foreach (var member in squad.Members)
+        {
+            if (!world.Characters.TryResolveNext(member, out int slot)) continue;
+            string only = board.BedClaims.TryGetValue(slot, out var claim) ? claim : "";
+            bool known2 = map.TryGetValue(member, out var was);
+            if (known2 && was == only) continue;
+            next ??= new Dictionary<CharacterId, string>(map);
+            next[member] = only;
+            OsLog.Info("STAFF_BEDFILTER", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} only={(only.Length == 0 ? "-" : only)}"
+                + $" was={(known2 ? (was!.Length == 0 ? "-" : was) : "new")}");
+        }
+
+        if (next is not null) _bedOnly = next;
+    }
     readonly Dictionary<CharacterId, string> _nightLogged = [];
     static readonly System.Reflection.MethodInfo? HouseLocked =
         typeof(Meitou.Simulation.Locks.LockSystem).GetMethod("HouseLocked", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -48,8 +83,12 @@ public sealed partial class Staff
             string key = state + "|" + (int)Math.Floor(world.GameHours);
             if (_nightLogged.TryGetValue(member, out var was) && was == key) continue;
             _nightLogged[member] = key;
+            // test48: where it walks: its distance to the AI's walk target, that target's distance to the claimed bed, its own to the building.
+            var at = world.Characters.Next[slot].Position;
+            string walk = mind.Target is { } t ? Flat(at, t).ToString("F0") : "-";
+            string toBed = mind.Target is { } t2 && claim != "-" && world.Fixtures.Find(claim) is { } cb ? Flat(t2, cb.Position).ToString("F0") : "-";
             OsLog.Info("STAFF_NIGHT", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} hour={hour} {state}"
-                + $" since_bed_h={world.GameHours - cold.BedUsedHours:F1}");
+                + $" since_bed_h={world.GameHours - cold.BedUsedHours:F1} walk_left={walk} target_to_bed={toBed} from_building={Flat(at, site.Position):F0}");
         }
     }
 
@@ -95,5 +134,9 @@ public sealed partial class Staff
                     + $" beds={beds.Count} free={free.Count} hour={world.Hour}");
             }
         }
+
+        FilterBeds(world, squad, board, known);
     }
+
+    static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
 }
