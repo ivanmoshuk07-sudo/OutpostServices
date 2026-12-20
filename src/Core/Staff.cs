@@ -95,6 +95,7 @@ public sealed partial class Staff
 
         // Hired squads (test26) are only kept here when they exist; the hire spawns them.
         foreach (var squad in entry.Module.Hired) Found(world, site, entry, squad, reason);
+        foreach (var squad in entry.Module.Pets) Found(world, site, entry, squad, reason);
     }
 
     /// <summary>Notes and keeps the role's tagged platoon when it exists.</summary>
@@ -267,7 +268,8 @@ public sealed partial class Staff
         }
 
         Town(world, site, squad, known);
-        Supply(world, squad, known);
+        bool pet = IsPet(known.Squad);
+        if (!pet) Supply(world, squad, known);
         if (known.Squad.Role == "trader")
         {
             StaffStock.Check(world, site, home, known.Entry.Module.Name);
@@ -276,7 +278,7 @@ public sealed partial class Staff
             StaffStock.Watch(world, squad, known.Entry.Module.Name);
         }
         if (known.Squad.GuardFloor is not null || known.Squad.DayOutside) Rotate(world, squad, home, known);
-        Treat(world, squad, known);
+        if (!pet) Treat(world, squad, known);
 
         if (known.Squad.Package is { } package && _packaged.Add(squad.Id))
         {
@@ -285,6 +287,7 @@ public sealed partial class Staff
             OsLog.Info("STAFF_PACKAGE", $"building={known.Entry.Module.Name} role={known.Squad.Role} squad={squad.Id} package={package}"
                 + $" was={platoon.Package ?? "-"}");
         }
+        else if (known.Squad.Role == "dog") FollowChief(world, site, squad, known);
     }
 
     /// <summary>Gives each living member a first aid and a robotics repair kit when it has none (ScriptGiveItems); asked again after half a game hour.</summary>

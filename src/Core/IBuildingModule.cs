@@ -31,6 +31,12 @@ public interface IBuildingModule
     /// </summary>
     IReadOnlyList<StaffSquad> Hired => [];
 
+    /// <summary>
+    /// test39 (KenshiShop pets, author 19.12): the building's pet the player buys through its staff's dialogue for 100 cat (the police chief's
+    /// dog Bim, the bartender's cat Mars), one per building; spawned only by the purchase, then kept like the staff (immortal, leash, leaves).
+    /// </summary>
+    IReadOnlyList<StaffSquad> Pets => [];
+
     /// <summary>The home's flags for its staff (Meitou's TownBuilding.IsShop / IsBar): a shop or a bar for the AI.</summary>
     bool IsShop { get; }
 

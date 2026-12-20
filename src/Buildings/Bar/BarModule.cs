@@ -19,4 +19,7 @@ public sealed class BarModule : IBuildingModule
             new("guard1", "7800-KenshiShop.mod", StaffPackages.GuardPackage, MaxMembers: 1, GuardFloor: 0),
             new("guard2", "7800-KenshiShop.mod", StaffPackages.GuardPackage, MaxMembers: 1, GuardFloor: 1),
         ];
+
+    /// <summary>test39: Mars (KenshiShop 11802, one cat): package 11803, walking the town day and night.</summary>
+    public IReadOnlyList<StaffSquad> Pets { get; } = [new("cat", "11802-KenshiShop.mod", "11803-KenshiShop.mod", MaxMembers: 1)];
 }

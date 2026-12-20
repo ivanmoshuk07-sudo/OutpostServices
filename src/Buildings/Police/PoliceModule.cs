@@ -29,4 +29,7 @@ public sealed class PoliceModule : IBuildingModule
         new("hire1", "11000-KenshiShop.mod", StaffPackages.NightPatrolPackage),
         new("hire2", "11500-KenshiShop.mod", StaffPackages.PatrolPackage),
     ];
+
+    /// <summary>test39: Bim (KenshiShop 11702, one dog): package 11703, run as a contract aimed at the chief (Staff.Pet: by day he follows him).</summary>
+    public IReadOnlyList<StaffSquad> Pets { get; } = [new("dog", "11702-KenshiShop.mod", "11703-KenshiShop.mod", MaxMembers: 1)];
 }

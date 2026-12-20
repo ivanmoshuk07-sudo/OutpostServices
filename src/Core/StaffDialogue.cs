@@ -22,6 +22,9 @@ public static class StaffDialogue
     public const int HireNext = 1802;
     public const int HireEffect = 1803;
     public const int LeaveEffect = 1804;
+    public const int PetAvailable = 1805;
+    public const int PetEffect = 1806;
+    const int PetPrice = 100;
     const int PlayerMoney = 2;
     const int TakeMoney = 8;
     const int Price = 20000;
@@ -66,6 +69,27 @@ public static class StaffDialogue
         }
         else context.Log("OS_DIALOGUE_EDIT 11301 missing: no leave effect");
 
+        // test39: the pets (KenshiShop Services Dialogue: the chief's Bim, 11705 -> 11706 -> 11707/11708; the bartender's Mars, 11807 -> 11808 ->
+        // 11809/11810). The ask is offered while the building has no pet (1805); the yes needs > 99 cat, takes 100 and buys (1806).
+        var petLeft = Action(context, "16" + OS, "OS pet: the building has none", PetAvailable, 0);
+        var buy = Effect(context, "17" + OS, "OS pet: buy", PetEffect);
+        foreach (var (askId, yesId, name) in new[] { ("11705", "11707", "Bim"), ("11807", "11809", "Mars") })
+        {
+            if (context.Data.Find(askId + KS) is null || context.Data.Find(yesId + KS) is null)
+            {
+                context.Log($"OS_DIALOGUE_EDIT {name}: lines {askId}/{yesId} missing");
+                continue;
+            }
+
+            var petAsk = context.Edit(askId + KS);
+            petAsk.References["conditions"] = [.. petAsk.References.GetValueOrDefault("conditions") ?? [], new FcsReference(petLeft, 1, 0, 0)];
+            var petYes = context.Edit(yesId + KS);
+            petYes.References["conditions"] = [.. petYes.References.GetValueOrDefault("conditions") ?? [], new FcsReference(money, PetPrice - 1, 0, 0)];
+            petYes.References["effects"] = [new FcsReference(take, PetPrice, 0, 0), new FcsReference(buy, 0, 0, 0)];
+            context.Log($"OS_DIALOGUE_EDIT {name}: {askId} offered while the building has no pet ({PetAvailable}); {yesId} needs > {PetPrice - 1} cat,"
+                + $" takes {PetPrice}, buys ({PetEffect})");
+        }
+
         context.Log($"OS_DIALOGUE_EDIT 11105: offered while a squad is left ({HireAvailable}), answers {night}/{day} by the next number ({HireNext});"
             + $" 11401: needs > {Price - 1} cat, takes {Price} (TAKE_MONEY), hires ({HireEffect})");
     }
@@ -107,6 +131,20 @@ public static class StaffDialogue
         {
             OsLog.Info("HIRE_PAID", $"speaker={act.Speaker} target={act.Target} price={Price}");
             Staff.Current?.Hire(act.World, act.Speaker);
+        });
+        context.AddDialogueCondition(PetAvailable, check =>
+        {
+            var staff = Staff.Current;
+            bool left = staff is not null && (staff.PetOffer(check.World, check.Speaker) is not null
+                || !check.Subject.IsNone && staff.PetOffer(check.World, check.Subject) is not null);
+            return check.Matches(left);
+        });
+        context.AddDialogueEffect(PetEffect, act =>
+        {
+            OsLog.Info("PET_PAID", $"speaker={act.Speaker} target={act.Target} price={PetPrice}");
+            var staff = Staff.Current;
+            if (staff is null) return;
+            staff.BuyPet(act.World, staff.PetOffer(act.World, act.Speaker) is not null ? act.Speaker : act.Target);
         });
         context.AddDialogueEffect(LeaveEffect, act =>
         {
