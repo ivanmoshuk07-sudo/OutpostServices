@@ -28,8 +28,18 @@ public static class PetData
             return;
         }
 
-        var edit = context.Edit(race);
-        foreach (var key in keys) edit.Filenames[key] = New + edit.Filenames[key][Old.Length..];
-        context.Log($"OS_PET_DATA {race}: {keys.Count} paths {Old} -> {New} ({string.Join(", ", keys)})");
+        // test41 (log 23:14: test40 read the paths back from the edit, which holds only what the mod changes: KeyNotFoundException, and Meitou
+        // then loaded none of the mod): the paths are read from the game data's record and only written to the edit; any failure is logged and
+        // the rest of the mod loads.
+        try
+        {
+            var edit = context.Edit(race);
+            foreach (var key in keys) edit.Filenames[key] = New + found.Filenames[key][Old.Length..];
+            context.Log($"OS_PET_DATA {race}: {keys.Count} paths {Old} -> {New} ({string.Join(", ", keys)})");
+        }
+        catch (Exception e)
+        {
+            context.Log($"OS_PET_DATA {race} failed, Mars keeps no model: {e.GetType().Name}: {e.Message}");
+        }
     }
 }
