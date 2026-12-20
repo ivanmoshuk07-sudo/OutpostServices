@@ -28,8 +28,8 @@ public static class StaffStock
     /// test37 (log 14:11, Meitou LockSystem.SyncPlayerBuildings): at every change of the player's buildings Meitou unregisters each fixture
     /// building whose key is no standing player site with the same record, so the old "&lt;site&gt;@os_stock" key went with the next building or
     /// furniture placed (stale=29, then no boxes for the shop's fill). Each storage's fixture is now registered under its own site's id, with
-    /// that site's record as host, which SyncPlayerBuildings keeps. A storage Meitou already holds fixtures for (a lock, doors, a bed) is skipped:
-    /// OS_STOCK_SKIP.
+    /// that site's record as host, which SyncPlayerBuildings keeps. test38: a storage Meitou already holds fixtures for (a lock fixture with no grid)
+    /// keeps them first in its list, ours after them (Bind).
     /// </summary>
     public static StaffHome.Built Ensure(World world, BuildSite site, StaffHome.Built built, int faction, string building)
     {
@@ -54,19 +54,13 @@ public static class StaffStock
             }
 
             string id = child.Id + "@os_stock";
-            if (world.Fixtures.OfBuilding(child.Id).Any(f => !string.Equals(f.Id, id, StringComparison.Ordinal)))
-            {
-                engine++;
-                OsLog.Info("STOCK_SKIP", $"building={building} box={child.Id} record={child.Record} reason=engine-fixtures"
-                    + $" kinds={string.Join(',', world.Fixtures.OfBuilding(child.Id).Select(f => f.Kind))}");
-                continue;
-            }
-
             float yaw = TownBuildings.YawOf(child.Rotation);
             if (world.Fixtures.Find(id) is null)
             {
-                Index.Invoke(world.Fixtures, [child.Id, new List<Fixture> { Make(id, child, storage, child.Owner) }]);
-                Registered.Add(child.Id);
+                // test38 (log 22:42: Meitou keeps a lock fixture with no grid for 28 of the 29 bar storages): ours joins the storage's list after
+                // Meitou's, which stays first and keeps the list (SyncPlayerBuildings reads the first).
+                int engineHere = Bind(world, child, Make(id, child, storage, child.Owner));
+                if (engineHere > 0) engine++;
                 registered++;
             }
 
@@ -81,8 +75,22 @@ public static class StaffStock
         if (town.Count == 0) return built;
         if (registered > 0) Due[key] = (world.Tick + FirstCheckTicks, double.NaN);
         OsLog.Info("STOCK_HOME", $"building={building} site={site.Id} boxes={town.Count} registered={registered} key=own-site"
-            + $" player_storages_skipped={skipped} engine_skipped={engine}");
+            + $" player_storages_skipped={skipped} beside_engine_fixtures={engine}");
         return built with { Home = built.Home with { Fixtures = town } };
+    }
+
+    /// <summary>
+    /// test38: puts the stock fixture into the storage's own list: Meitou's fixtures there (a lock fixture with no grid) stay, first and as they
+    /// are (the same objects), ours after them; an old one of ours is replaced. Meitou's public Unregister, then its internal IndexBuilding.
+    /// Returns how many of Meitou's fixtures the storage has.
+    /// </summary>
+    static int Bind(World world, BuildSite child, Fixture ours)
+    {
+        var kept = world.Fixtures.OfBuilding(child.Id).Where(f => !string.Equals(f.Id, ours.Id, StringComparison.Ordinal)).ToList();
+        if (world.Fixtures.OfBuilding(child.Id).Any()) world.Fixtures.Unregister(child.Id);
+        Index!.Invoke(world.Fixtures, [child.Id, new List<Fixture>(kept) { ours }]);
+        Registered.Add(child.Id);
+        return kept.Count;
     }
 
     /// <summary>A stock fixture of a storage: under the storage's own site id, that site's record as host (kept by SyncPlayerBuildings).</summary>
@@ -134,10 +142,7 @@ public static class StaffStock
 
         foreach (var (child, fx) in fresh)
         {
-            // Only the storage's own key, holding only our fixture (Ensure skipped storages Meitou keeps fixtures for).
-            world.Fixtures.Unregister(child.Id);
-            Index.Invoke(world.Fixtures, [child.Id, new List<Fixture> { fx }]);
-            Registered.Add(child.Id);
+            Bind(world, child, fx);
             rebound++;
         }
 
@@ -171,8 +176,11 @@ public static class StaffStock
             if (!string.Equals(child.Parent, siteId, StringComparison.Ordinal)) continue;
             string id = child.Id + "@os_stock";
             Registered.Remove(child.Id);
-            if (world.Fixtures.OfBuilding(child.Id) is not [{ } only] || !string.Equals(only.Id, id, StringComparison.Ordinal)) continue;
+            var list = world.Fixtures.OfBuilding(child.Id).ToList();
+            if (!list.Any(f => string.Equals(f.Id, id, StringComparison.Ordinal))) continue;
             world.Fixtures.Unregister(child.Id);
+            var kept = list.Where(f => !string.Equals(f.Id, id, StringComparison.Ordinal)).ToList();
+            if (kept.Count > 0 && Index is not null) Index.Invoke(world.Fixtures, [child.Id, kept]);   // Meitou's own stay
             dropped++;
         }
 
