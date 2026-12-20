@@ -16,6 +16,7 @@ public static class StaffPackages
     public const string ChiefPackage = "3-OutpostServices.mod";
     public const string PatrolPackage = "4-OutpostServices.mod";
     public const string NightPatrolPackage = "5-OutpostServices.mod";
+    public const string UndertakerPackage = "6-OutpostServices.mod";
     static readonly string[] Lists = ["Leader AI Goals", "Squad AI Goals", "Squad2 AI Goals"];
     static int _nextTask = 100;
 
@@ -111,6 +112,18 @@ public static class StaffPackages
         ("1136-gamedata.base", 6, 23, 10, 2),
     ];
 
+    /// <summary>
+    /// The undertaker (test42, author 19.12; KenshiShop 12001 "KS Undertaker service and patrol"): treatment first (Medic and KS Robotics repair at
+    /// their own priority 3, above his corpse job, which Meitou picks between priority 3 and 2), then the town patrol all day, as before.
+    /// </summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] Undertaker =
+    [
+        ("1535072-rebirth.mod", 0, 24, 0, 3),    // protect allies - dont leave town
+        ("1360-gamedata.base", 0, 100, 0, 3),    // Medic
+        ("7603-KenshiShop.mod", 0, 24, 0, 3),    // KS Robotics repair
+        ("965-gamedata.base", 0, 24, 0, 2),      // Patrol hometown, all day
+    ];
+
     static readonly Dictionary<(string, int), string> Copies = [];
 
     public static void Apply(ModDataContext context)
@@ -120,6 +133,7 @@ public static class StaffPackages
         Add(context, ChiefPackage, "OS Police chief", Chief);
         Add(context, PatrolPackage, "OS Police patrol", PatrolLeader, PatrolMember);
         Add(context, NightPatrolPackage, "OS Hired night patrol", NightLeader, NightMember);
+        Add(context, UndertakerPackage, "OS Undertaker", Undertaker);
     }
 
     /// <summary>The task to list for a goal at a priority: the goal itself if its merged priority matches, else one copy per goal and priority.</summary>

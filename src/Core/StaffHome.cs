@@ -121,7 +121,7 @@ public static class StaffHome
         {
             RuntimeKey = site.Id,
             Zone = site.Zone,
-            HasInterior = true,
+            HasInterior = entry.Module.HasFurniture,   // test42: the crematorium has none
             Furniture = furniture,
         };
         return new Built(home, shop, general, guard, beds, furniture.Count);
