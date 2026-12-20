@@ -8,7 +8,7 @@ namespace OutpostServices.Core;
 /// <summary>Entry type (meitou.json "entry"): loads the building modules and registers the furniture system.</summary>
 public sealed class OutpostServicesMod : IMod, IModDataPhase
 {
-    public const string Version = "0.1.01-test44";
+    public const string Version = "0.1.01-test45";
 
     /// <summary>Data phase: the staff packages (StaffPackages) and the test mode (none without test_mode.txt).</summary>
     public void EditData(ModDataContext context)
@@ -16,6 +16,8 @@ public sealed class OutpostServicesMod : IMod, IModDataPhase
         StaffPackages.Apply(context);
         StaffDialogue.Apply(context);
         PetData.Apply(context);
+        try { StaffGear.Apply(context); }
+        catch (Exception e) { context.Log($"OS_GEAR failed, chief keeps his weapons: {e.GetType().Name}: {e.Message}"); }
         TestMode.Apply(context);
     }
 
