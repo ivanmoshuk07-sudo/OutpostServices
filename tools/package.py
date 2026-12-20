@@ -23,6 +23,8 @@ for f in sorted((ROOT/'src/Buildings').glob('*/*.json')):
     (out/'buildings'/f.parent.name).mkdir(exist_ok=True)
     shutil.copy2(f, out/'buildings'/f.parent.name/f.name)
 shutil.copy2(ROOT/'README.md', out)
+if (ROOT/'OutpostServices/character').is_dir():
+    shutil.copytree(ROOT/'OutpostServices/character', out/'character')   # test40: Mars's model (KenshiShop 1.1.5)
 if test:
     (out/'test_mode.txt').write_text('OutpostServices test mode: research 200-207 level 1, 1 hour, free; buildings 100-107 cost 1 building material, build speed x100.\nDelete this file to play with normal data.\n', encoding='utf-8')
 zpath = ROOT/'dist'/(f'OutpostServices_{code_version}' + ('_testmode' if test else '') + '.zip')
