@@ -11,28 +11,38 @@ namespace OutpostServices.Core;
 /// week). Meitou stocks a housed trader only in its home's stock containers (TradeSystem.MakeShop / Shop.ForBuilding: the home's TownFixtures with
 /// HoldsShopStock, their goods the registered Fixture's Contents); a player-built storage keeps its goods as its machine's storage and gets no
 /// fixture with a grid (FixtureRegistry.RegisterPlayerBuilding). So each NPC-owned storage of the building gets a fixture whose Contents is that
-/// machine's own storage (registered through Meitou's internal IndexBuilding, under "&lt;site&gt;@os_stock"), listed as a general storage (13) of the
+/// machine's own storage (registered through Meitou's internal IndexBuilding; test37: under the storage's own site id), listed as a general storage (13) of the
 /// trader's home; Meitou then fills, sells from and restocks them by the template. Logged: OS_STOCK_BOX, OS_STOCK_HOME, OS_STOCK_SHOP, OS_STOCK_FILL.
 /// </summary>
 public static class StaffStock
 {
     static readonly MethodInfo? Index = typeof(FixtureRegistry).GetMethod("IndexBuilding", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-    static readonly MethodInfo? Remove = typeof(FixtureRegistry).GetMethod("RemoveBuilding", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
     static readonly HashSet<string> Registered = new(StringComparer.Ordinal);
     // test19 (author 18.12): the bindings are checked once 2 seconds (60 ticks) after they are made, then once a game day.
     const int FirstCheckTicks = 60;
     const double CheckEveryHours = 24;
     static readonly Dictionary<string, (long Tick, double Hours)> Due = new(StringComparer.Ordinal);
 
-    /// <summary>The home with the building's NPC storages as stock containers; the same home when it has them, or when no storage has a machine yet.</summary>
+    /// <summary>
+    /// The home with the building's NPC storages as stock containers; the same home when it has them, or when no storage has a machine yet.
+    /// test37 (log 14:11, Meitou LockSystem.SyncPlayerBuildings): at every change of the player's buildings Meitou unregisters each fixture
+    /// building whose key is no standing player site with the same record, so the old "&lt;site&gt;@os_stock" key went with the next building or
+    /// furniture placed (stale=29, then no boxes for the shop's fill). Each storage's fixture is now registered under its own site's id, with
+    /// that site's record as host, which SyncPlayerBuildings keeps. A storage Meitou already holds fixtures for (a lock, doors, a bed) is skipped:
+    /// OS_STOCK_SKIP.
+    /// </summary>
     public static StaffHome.Built Ensure(World world, BuildSite site, StaffHome.Built built, int faction, string building)
     {
         if (built.Home.Fixtures.Count > 0) return built;
+        if (Index is null)
+        {
+            OsLog.Error("STOCK_HOME", $"building={building} site={site.Id} reason=no-IndexBuilding (Meitou changed)");
+            return built;
+        }
 
         string key = site.Id + "@os_stock";
-        var fixtures = new List<Fixture>();
         var town = new List<TownFixture>();
-        int skipped = 0;
+        int skipped = 0, registered = 0, engine = 0;
         foreach (var child in world.Buildings.All)
         {
             if (!string.Equals(child.Parent, site.Id, StringComparison.Ordinal) || child.Destroyed || !child.Complete) continue;
@@ -44,13 +54,22 @@ public static class StaffStock
             }
 
             string id = child.Id + "@os_stock";
+            if (world.Fixtures.OfBuilding(child.Id).Any(f => !string.Equals(f.Id, id, StringComparison.Ordinal)))
+            {
+                engine++;
+                OsLog.Info("STOCK_SKIP", $"building={building} box={child.Id} record={child.Record} reason=engine-fixtures"
+                    + $" kinds={string.Join(',', world.Fixtures.OfBuilding(child.Id).Select(f => f.Kind))}");
+                continue;
+            }
+
             float yaw = TownBuildings.YawOf(child.Rotation);
             if (world.Fixtures.Find(id) is null)
-                fixtures.Add(new Fixture
-                {
-                    Id = id, Building = key, Kind = FixtureKind.Container, RecordId = child.Record, Owner = child.Owner,
-                    Position = child.Position, Yaw = yaw, Contents = storage, Function = TownBuildings.GeneralStorageFunction,
-                });
+            {
+                Index.Invoke(world.Fixtures, [child.Id, new List<Fixture> { Make(id, child, storage, child.Owner) }]);
+                Registered.Add(child.Id);
+                registered++;
+            }
+
             town.Add(new TownFixture(id, child.Record, false, child.Position, yaw)
             {
                 Function = TownBuildings.GeneralStorageFunction, StorageWidth = storage.Width, StorageHeight = storage.Height, Floor = child.Floor,
@@ -60,22 +79,18 @@ public static class StaffStock
         }
 
         if (town.Count == 0) return built;
-        if (fixtures.Count > 0)
-        {
-            if (Index is null)
-            {
-                OsLog.Error("STOCK_HOME", $"building={building} site={site.Id} reason=no-IndexBuilding (Meitou changed)");
-                return built;
-            }
-
-            Index.Invoke(world.Fixtures, [key, fixtures]);
-            Registered.Add(key);
-            Due[key] = (world.Tick + FirstCheckTicks, double.NaN);
-        }
-
-        OsLog.Info("STOCK_HOME", $"building={building} site={site.Id} boxes={town.Count} registered={fixtures.Count} player_storages_skipped={skipped}");
+        if (registered > 0) Due[key] = (world.Tick + FirstCheckTicks, double.NaN);
+        OsLog.Info("STOCK_HOME", $"building={building} site={site.Id} boxes={town.Count} registered={registered} key=own-site"
+            + $" player_storages_skipped={skipped} engine_skipped={engine}");
         return built with { Home = built.Home with { Fixtures = town } };
     }
+
+    /// <summary>A stock fixture of a storage: under the storage's own site id, that site's record as host (kept by SyncPlayerBuildings).</summary>
+    static Fixture Make(string id, BuildSite child, Meitou.Simulation.Items.Inventory storage, int owner) => new()
+    {
+        Id = id, Building = child.Id, HostRecordId = child.Record, Kind = FixtureKind.Container, RecordId = child.Record, Owner = owner,
+        Position = child.Position, Yaw = TownBuildings.YawOf(child.Rotation), Contents = storage, Function = TownBuildings.GeneralStorageFunction,
+    };
 
     /// <summary>
     /// test19 (log 23:18: 323 goods at the registration after a load, 0 by tick 60 with nothing done by the mod, while the storages held them in the
@@ -91,8 +106,8 @@ public static class StaffStock
         if (firstDue ? world.Tick < due.Tick : world.GameHours < due.Hours) return;
         Due[key] = (0, world.GameHours + CheckEveryHours);
 
-        int stale = 0, fixtureGoods = 0, machineGoods = 0;
-        var fresh = new List<Fixture>();
+        int stale = 0, rebound = 0, fixtureGoods = 0, machineGoods = 0, missing = 0;
+        var fresh = new List<(BuildSite Child, Fixture Fx)>();
         foreach (var tf in home.Fixtures)
         {
             string child = tf.Id[..^"@os_stock".Length];
@@ -100,28 +115,33 @@ public static class StaffStock
             var fx = world.Fixtures.Find(tf.Id);
             fixtureGoods += fx?.Contents?.Items.Count ?? 0;
             machineGoods += storage?.Items.Count ?? 0;
-            if (storage is null) continue;
-            if (fx is null || !ReferenceEquals(fx.Contents, storage)) stale++;
-            var at = world.Buildings.Find(child);
-            fresh.Add(new Fixture
-            {
-                Id = tf.Id, Building = key, Kind = FixtureKind.Container, RecordId = tf.RecordId, Owner = at?.Owner ?? fx?.Owner ?? -1,
-                Position = tf.Position, Yaw = tf.Yaw, Contents = storage, Function = TownBuildings.GeneralStorageFunction,
-            });
+            if (storage is null || world.Buildings.Find(child) is not { } at) continue;
+            if (fx is not null && ReferenceEquals(fx.Contents, storage)) continue;
+            stale++;
+            if (fx is null) missing++;
+            fresh.Add((at, Make(tf.Id, at, storage, at.Owner)));
         }
 
-        OsLog.Info("STOCK_CHECK", $"building={building} home={home.Key} boxes={home.Fixtures.Count} stale={stale} trader_sees={fixtureGoods}"
-            + $" in_storages={machineGoods} tick={world.Tick} hours={world.GameHours:F2} next_hours={world.GameHours + CheckEveryHours:F2}");
+        OsLog.Info("STOCK_CHECK", $"building={building} home={home.Key} boxes={home.Fixtures.Count} stale={stale} missing={missing}"
+            + $" storage_changed={stale - missing} trader_sees={fixtureGoods} in_storages={machineGoods} tick={world.Tick} hours={world.GameHours:F2}"
+            + $" next_hours={world.GameHours + CheckEveryHours:F2}");
         if (stale == 0) return;
-        if (Remove is null || Index is null)
+        if (Index is null)
         {
-            OsLog.Error("STOCK_REBIND", $"building={building} reason=no-RemoveBuilding/IndexBuilding (Meitou changed)");
+            OsLog.Error("STOCK_REBIND", $"building={building} reason=no-IndexBuilding (Meitou changed)");
             return;
         }
 
-        Remove.Invoke(world.Fixtures, [world, key]);
-        Index.Invoke(world.Fixtures, [key, fresh]);
-        OsLog.Info("STOCK_REBIND", $"building={building} home={home.Key} stale={stale} rebound={fresh.Count} goods={machineGoods}");
+        foreach (var (child, fx) in fresh)
+        {
+            // Only the storage's own key, holding only our fixture (Ensure skipped storages Meitou keeps fixtures for).
+            world.Fixtures.Unregister(child.Id);
+            Index.Invoke(world.Fixtures, [child.Id, new List<Fixture> { fx }]);
+            Registered.Add(child.Id);
+            rebound++;
+        }
+
+        OsLog.Info("STOCK_REBIND", $"building={building} home={home.Key} stale={stale} rebound={rebound} goods={machineGoods}");
     }
 
     /// <summary>
@@ -138,15 +158,25 @@ public static class StaffStock
         if (stale > 0) OsLog.Info("STOCK_NEW_WORLD", $"cleared={stale}");
     }
 
-    /// <summary>test32 (leaving the town): the building's stock fixtures go (Meitou's internal RemoveBuilding); the goods stay in the storages.</summary>
+    /// <summary>
+    /// test32 (leaving the town): the building's stock fixtures go (test37: each storage's own key, Meitou's public Unregister); the goods stay in
+    /// the storages.
+    /// </summary>
     public static bool Drop(World world, string siteId)
     {
-        string key = siteId + "@os_stock";
-        Due.Remove(key);
-        bool had = Registered.Remove(key) | world.Fixtures.OfBuilding(key).Any();
-        if (!had || Remove is null) return false;
-        Remove.Invoke(world.Fixtures, [world, key]);
-        return true;
+        Due.Remove(siteId + "@os_stock");
+        int dropped = 0;
+        foreach (var child in world.Buildings.All.ToArray())
+        {
+            if (!string.Equals(child.Parent, siteId, StringComparison.Ordinal)) continue;
+            string id = child.Id + "@os_stock";
+            Registered.Remove(child.Id);
+            if (world.Fixtures.OfBuilding(child.Id) is not [{ } only] || !string.Equals(only.Id, id, StringComparison.Ordinal)) continue;
+            world.Fixtures.Unregister(child.Id);
+            dropped++;
+        }
+
+        return dropped > 0;
     }
 
     /// <summary>
