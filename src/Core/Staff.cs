@@ -33,7 +33,7 @@ public sealed record StaffSquad(string Role, string Template, string? Package = 
 /// </summary>
 public sealed partial class Staff
 {
-    const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 150f;
+    const float SpawnMin = 3f, SpawnMax = 12f, NearDistance = 150f, DoorSpawnMin = 0f, DoorSpawnMax = 4f;
     // KenshiShop Supplies.lua: each staff member keeps a first aid kit (item function 1) and a robotics repair kit (12). Meitou's medic finder
     // treats nobody without a kit of the patient's kind (FirstAidSystem.Finder: pass 1 needs organic || robotic kit held), so with the kits used up
     // the staff stops healing; the mod gives a new one when one is missing, as KenshiShop did.
@@ -116,6 +116,15 @@ public sealed partial class Staff
         string tag = site.Id + "|" + squad.Role;
         var around = new Vector2(site.Position.X, site.Position.Z);
         var (home, homeName, homeDistance) = NearestTown(around);
+        // test47 (author 20.12: the armour trader appeared on the roof): in front of the building's first door when it has one, else around it.
+        var door = StaffHome.DoorPoint(world, site);
+        float min = SpawnMin, max = SpawnMax;
+        if (door is { } d)
+        {
+            around = new Vector2(d.X, d.Z);
+            (min, max) = (DoorSpawnMin, DoorSpawnMax);
+        }
+
         if (home < 0)
         {
             OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} role={squad.Role} reason=no-town-site");
@@ -123,8 +132,8 @@ public sealed partial class Staff
         }
 
         int id = squad.MaxMembers > 0
-            ? _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax, 0, squad.MaxMembers)
-            : _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, SpawnMin, SpawnMax);
+            ? _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, min, max, 0, squad.MaxMembers)
+            : _population.SpawnPlatoon(world, npcFaction, squad.Template, home, around, min, max);
         if (id < 0 || world.Platoons.Find(id) is not { } platoon)
         {
             OsLog.Error("STAFF_SPAWN_FAIL", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
@@ -136,7 +145,7 @@ public sealed partial class Staff
         _checked.Add(tag);
         OsLog.Info("STAFF_SPAWN", $"building={entry.Module.Name} site={site.Id} role={squad.Role} template={squad.Template}"
             + $" platoon={id} faction={platoon.Faction} home_site={home} ({homeName}, {homeDistance:F0} away)"
-            + $" package={platoon.Package ?? "-"} at={platoon.Position.X:F0},{platoon.Position.Y:F0} reason={reason}");
+            + $" package={platoon.Package ?? "-"} at={platoon.Position.X:F0},{platoon.Position.Y:F0} spawn_at={(door is null ? "around" : "door")} reason={reason}");
         Keep(world, id, site, entry, squad);
         return id;
     }

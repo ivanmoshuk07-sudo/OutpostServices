@@ -18,6 +18,7 @@ public static class StaffPackages
     public const string NightPatrolPackage = "5-OutpostServices.mod";
     public const string UndertakerPackage = "6-OutpostServices.mod";
     public const string DayTraderPackage = "7-OutpostServices.mod";
+    public const string DoorGuardPackage = "8-OutpostServices.mod";
     static readonly string[] Lists = ["Leader AI Goals", "Squad AI Goals", "Squad2 AI Goals"];
     static int _nextTask = 100;
 
@@ -138,7 +139,19 @@ public static class StaffPackages
         ("42898-rebirth.mod", 0, 24, 0, 2),      // take intruder outside
         ("1531898-rebirth.mod", 0, 24, 0, 2),    // Shoo strangers
         ("1170-gamedata.base", 6, 23, 0, 2),     // Shopkeeper, 6-23
-        ("46053-rebirth.mod", 23, 6, 0, 2),      // Go home go to bed - secure, 23-6
+        ("3105-gamedata.base", 23, 6, 0, 2),     // test47: Go home go to bed (153), 23-6: no lock-up first (the floor-0 guard locks)
+    ];
+
+    /// <summary>
+    /// test47 (author 20.12: the doors go to the floor-0 guard of the shops that close, so the trader sleeps in peace): the guard's list with the
+    /// vanilla "Shop" package's door tasks (2824): open the shop's doors 6-23 (3104, task 86) and lock them 23-6 (3103, task 155), before his post.
+    /// </summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] DoorGuard =
+    [
+        .. Guard[..^1],
+        ("3104-gamedata.base", 6, 23, 0, 2),     // Shop open up doors, 6-23
+        ("3103-gamedata.base", 23, 6, 0, 2),     // Shop Lock all the doors, 23-6
+        Guard[^1],                               // Static guard- building, 0-24
     ];
 
     static readonly Dictionary<(string, int), string> Copies = [];
@@ -152,6 +165,7 @@ public static class StaffPackages
         Add(context, NightPatrolPackage, "OS Hired night patrol", NightLeader, NightMember);
         Add(context, UndertakerPackage, "OS Undertaker", Undertaker);
         Add(context, DayTraderPackage, "OS Trader 06-23", DayTrader);
+        Add(context, DoorGuardPackage, "OS Guard 24h + shop doors", DoorGuard);
     }
 
     /// <summary>The task to list for a goal at a priority: the goal itself if its merged priority matches, else one copy per goal and priority.</summary>

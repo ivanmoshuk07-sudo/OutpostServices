@@ -33,6 +33,10 @@ public sealed partial class Staff
         if (hour is < 23 and >= 6 || squad.Ai is not { } board) return;
         var locks = world.SystemOf<Meitou.Simulation.Locks.LockSystem>();
         string house = locks is null || HouseLocked is null || board.Home is null ? "?" : HouseLocked.Invoke(locks, [board.Home.Key])?.ToString() ?? "?";
+        // test47: the building's doors at night (the floor-0 guard locks them): count, locked, open, owners.
+        var doors = world.Fixtures.OfBuilding(site.Id).Where(f => f.Kind == FixtureKind.Door).ToList();
+        house += $" doors={doors.Count} locked={doors.Count(d => d.Lock?.Locked == true)} open={doors.Count(d => d.Motion is DoorMotion.Open or DoorMotion.Opening)}"
+            + $" door_owners={string.Join(',', doors.Select(d => d.Owner).Distinct())}";
         foreach (var member in squad.Members)
         {
             if (!world.Characters.TryResolveNext(member, out int slot) || world.Characters.Cold(slot) is not { Ai: { } mind } cold) continue;

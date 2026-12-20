@@ -47,6 +47,12 @@ public static class StaffHome
     /// from the building. test23: a player building's door fixture stands at the building's own position (log 09:11), so test22's step from it was
     /// wrong. None when the building has no door data. OS_STAFF_DOOR.
     /// </summary>
+    /// <summary>test47: the point past the building's first door (DoorPoints.PastFirstDoor), null without a door or its data.</summary>
+    public static Vector3? DoorPoint(World world, BuildSite site) =>
+        world.Fixtures.OfBuilding(site.Id).FirstOrDefault(f => f.Kind == Meitou.Simulation.Locks.FixtureKind.Door) is { } door
+            ? Meitou.Simulation.Locks.DoorPoints.PastFirstDoor(world, door)
+            : null;
+
     static IEnumerable<HomeSpot> OutsideDoor(World world, BuildSite site, string building)
     {
         var door = world.Fixtures.OfBuilding(site.Id).FirstOrDefault(f => f.Kind == Meitou.Simulation.Locks.FixtureKind.Door);
@@ -64,6 +70,34 @@ public static class StaffHome
         yield return new HomeSpot(HomeSpotKind.Guard, at, yaw) { NodeType = OutsideNode, Floor = 0 };
     }
 
+    /// <summary>
+    /// test47 (author 20.12: the weapons trader stood mid-room; "only those by the counter, 25 is far too far", all buildings): the shopkeeper
+    /// nodes kept are those within the nearest one's distance to a shop counter plus <see cref="CounterSlack"/> (at least <see cref="CounterNear"/>);
+    /// KenshiShop's PostData put some 17-92 from it. Without a counter in the building all stay. OS_STAFF_COUNTER.
+    /// </summary>
+    static List<StaffNode> NearCounter(World world, BuildSite site, BuildingEntry entry, List<StaffNode> nodes)
+    {
+        var counters = world.Buildings.All
+            .Where(c => string.Equals(c.Parent, site.Id, StringComparison.Ordinal) && !c.Destroyed && Counters.Contains(c.Record))
+            .Select(c => c.Position).ToList();
+        var shop = nodes.Where(n => n.Kind == 0).ToList();
+        if (counters.Count == 0 || shop.Count == 0) return nodes;
+
+        var r = Quaternion.Normalize(site.Rotation);
+        float Distance(StaffNode n) => counters.Min(c => Vector3.Distance(c, site.Position + Vector3.Transform(n.Position, r)));
+        float nearest = shop.Min(Distance);
+        float limit = MathF.Max(CounterNear, nearest + CounterSlack);
+        var dropped = shop.Where(n => Distance(n) > limit).ToList();
+        if (dropped.Count > 0 && Logged.Add(site.Id))
+            OsLog.Info("STAFF_COUNTER", $"building={entry.Module.Name} site={site.Id} shopkeeper_nodes={shop.Count} kept={shop.Count - dropped.Count}"
+                + $" limit={limit:F0} distances={string.Join(',', shop.Select(n => Distance(n).ToString("F0")))}");
+        return nodes.Where(n => !dropped.Contains(n)).ToList();
+    }
+
+    const float CounterNear = 15f, CounterSlack = 3f;
+    static readonly HashSet<string> Counters = new(StringComparer.Ordinal) { "3469-otto.mod" };   // "Shop Counter" of the KenshiShop interiors
+    static readonly HashSet<string> Logged = new(StringComparer.Ordinal);
+
     /// <summary>How many guard posts the floor has (KenshiShop PostData).</summary>
     public static int GuardPosts(BuildingEntry entry, int floor) => entry.Nodes.Count(n => n.Kind == 2 && n.Floor == floor);
 
@@ -78,6 +112,7 @@ public static class StaffHome
         int shop = 0, general = 0, guard = 0, beds = 0;
         var r = Quaternion.Normalize(site.Rotation);
         var nodes = guardFloor is { } floor ? entry.Nodes.Where(n => n.Kind == 2 && n.Floor == floor).ToList() : entry.Nodes.ToList();
+        nodes = NearCounter(world, site, entry, nodes);
         if (post is { } p && nodes.Count > 0) nodes = [nodes[p % nodes.Count]];
         foreach (var node in nodes)
         {
