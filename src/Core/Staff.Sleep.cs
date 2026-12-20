@@ -18,6 +18,36 @@ namespace OutpostServices.Core;
 public sealed partial class Staff
 {
     readonly Dictionary<CharacterId, string> _bedLogged = [];
+    readonly Dictionary<CharacterId, string> _nightLogged = [];
+    static readonly System.Reflection.MethodInfo? HouseLocked =
+        typeof(Meitou.Simulation.Locks.LockSystem).GetMethod("HouseLocked", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    /// <summary>
+    /// test46 diagnostics (author 20.12: no sleep; only the engineering trader locks his doors): at night (23-6) each sleeping member's state, when
+    /// it changes or once a game hour: goal, held state, the bed claim (ours or the engine's), whether the engine left it awake (BedAwake), home
+    /// set and reachable, hours since a bed, and the house-locked flag of its home (LockSystem.HouseLocked, read through reflection). OS_STAFF_NIGHT.
+    /// </summary>
+    void NightLog(World world, BuildSite site, Squad squad, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
+    {
+        int hour = world.Hour;
+        if (hour is < 23 and >= 6 || squad.Ai is not { } board) return;
+        var locks = world.SystemOf<Meitou.Simulation.Locks.LockSystem>();
+        string house = locks is null || HouseLocked is null || board.Home is null ? "?" : HouseLocked.Invoke(locks, [board.Home.Key])?.ToString() ?? "?";
+        foreach (var member in squad.Members)
+        {
+            if (!world.Characters.TryResolveNext(member, out int slot) || world.Characters.Cold(slot) is not { Ai: { } mind } cold) continue;
+            string claim = board.BedClaims.TryGetValue(slot, out var c) ? c : "-";
+            bool free = claim != "-" && world.Fixtures.Find(claim) is { } bed && FixtureRegistry.IsFree(world.Characters, bed);
+            string state = $"goal={mind.Goal?.Task.Type.ToString() ?? "none"} in={cold.InSomething} claim={claim} claim_free={free}"
+                + $" awake={board.BedAwake.Contains(slot)} home={(board.Home is null ? "-" : board.Home.Key)} unreachable={mind.HomeUnreachable}"
+                + $" house_locked={house}";
+            string key = state + "|" + (int)Math.Floor(world.GameHours);
+            if (_nightLogged.TryGetValue(member, out var was) && was == key) continue;
+            _nightLogged[member] = key;
+            OsLog.Info("STAFF_NIGHT", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} hour={hour} {state}"
+                + $" since_bed_h={world.GameHours - cold.BedUsedHours:F1}");
+        }
+    }
 
     void ClaimBeds(World world, BuildSite site, Squad squad, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
     {

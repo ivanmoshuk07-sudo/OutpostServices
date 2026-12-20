@@ -290,7 +290,11 @@ public sealed partial class Staff
         else if (known.Squad.Role == "dog") FollowChief(world, site, squad, known);
         else if (known.Squad.Role == "undertaker") CorpseJob(world, site, squad, known);
 
-        if (known.Squad.Package == StaffPackages.DayTraderPackage) ClaimBeds(world, site, squad, known);
+        if (known.Squad.Package == StaffPackages.DayTraderPackage)
+        {
+            ClaimBeds(world, site, squad, known);
+            NightLog(world, site, squad, known);
+        }
     }
 
     /// <summary>Gives each living member a first aid and a robotics repair kit when it has none (ScriptGiveItems); asked again after half a game hour.</summary>
