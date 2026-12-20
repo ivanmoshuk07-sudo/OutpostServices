@@ -19,6 +19,7 @@ public static class StaffPackages
     public const string UndertakerPackage = "6-OutpostServices.mod";
     public const string DayTraderPackage = "7-OutpostServices.mod";
     public const string DoorGuardPackage = "8-OutpostServices.mod";
+    public const string DogPackage = "9-OutpostServices.mod";
     static readonly string[] Lists = ["Leader AI Goals", "Squad AI Goals", "Squad2 AI Goals"];
     static int _nextTask = 100;
 
@@ -154,6 +155,20 @@ public static class StaffPackages
         Guard[^1],                               // Static guard- building, 0-24
     ];
 
+    /// <summary>
+    /// test50 (log 20.12 14:12: Bim patrolled at 23 and stood idle from 0 to 6): KenshiShop's 11703 lists its patrol 11814 twice, 0-6 and 23-24;
+    /// Meitou keeps one goal per task type and target (AiData.Add, the original's duplicate check), so only 23-24 was left. The same four goals
+    /// as 11703, the patrol once over midnight (23-6; AiGoal.InWindow takes a window past midnight, as vanilla 3103's 20-8). 11703 stays in the
+    /// .mod for saves that name it.
+    /// </summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] Dog =
+    [
+        ("2825-gamedata.base", 0, 24, 0, 3),     // Protect squad
+        ("1535072-rebirth.mod", 0, 24, 0, 3),    // protect allies - dont leave town
+        ("11704-KenshiShop.mod", 6, 23, 0, 2),   // KS Bim follows chief (the contract's mission target), 6-23
+        ("11814-KenshiShop.mod", 23, 6, 0, 2),   // KS Bim patrol town, 23-6
+    ];
+
     static readonly Dictionary<(string, int), string> Copies = [];
 
     public static void Apply(ModDataContext context)
@@ -166,6 +181,11 @@ public static class StaffPackages
         Add(context, UndertakerPackage, "OS Undertaker", Undertaker);
         Add(context, DayTraderPackage, "OS Trader 06-23", DayTrader);
         Add(context, DoorGuardPackage, "OS Guard 24h + shop doors", DoorGuard);
+        var dog = Add(context, DogPackage, "OS Bim chief and town", Dog);
+        // 11703's own package values (unloaded func 5 and the rest), so the contract behaves as it did.
+        if (context.Data.Find("11703-KenshiShop.mod") is { } bim)
+            foreach (string key in new[] { "signal func", "unloaded func", "clears existing jobs" })
+                dog.Ints[key] = bim.GetInt(key);
     }
 
     /// <summary>The task to list for a goal at a priority: the goal itself if its merged priority matches, else one copy per goal and priority.</summary>
@@ -202,7 +222,7 @@ public static class StaffPackages
         return refs;
     }
 
-    static void Add(ModDataContext context, string id, string name, (string Goal, int A, int B, int C, int P)[] goals,
+    static FcsRecord Add(ModDataContext context, string id, string name, (string Goal, int A, int B, int C, int P)[] goals,
         (string Goal, int A, int B, int C, int P)[]? members = null)
     {
         var record = context.Add(id, FcsRecordType.AiPackage, name);
@@ -213,7 +233,7 @@ public static class StaffPackages
             var squad = Refs(context, id, "members", members);
             record.References[Lists[1]] = squad;
             record.References[Lists[2]] = [.. squad];
-            return;
+            return record;
         }
 
         var refs = new List<FcsReference>();
@@ -230,5 +250,6 @@ public static class StaffPackages
         foreach (string list in Lists) record.References[list] = [.. refs];
         context.Log($"OS_PACKAGE_ADD id={id} name=\"{name}\" goals={refs.Count} order: {string.Join(" > ", order)}"
             + (missing.Count > 0 ? $" missing={string.Join(',', missing)}" : ""));
+        return record;
     }
 }

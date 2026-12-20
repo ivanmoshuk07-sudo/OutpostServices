@@ -19,7 +19,8 @@ namespace OutpostServices.Core;
 /// </summary>
 public sealed partial class Staff
 {
-    const string DogContract = "11703-KenshiShop.mod";
+    // test50: our package (11703's goals, the patrol once 23-6); a dog still on 11703 gets the new contract on its next settle.
+    const string DogContract = StaffPackages.DogPackage;
     const float ContractHours = 24 * 365 * 10;
     const int ContractRetryTicks = 900;   // 30 s
     readonly Dictionary<int, long> _contractAsked = [];

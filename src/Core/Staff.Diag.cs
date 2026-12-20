@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Simulation;
+using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Factions;
@@ -37,7 +38,8 @@ public sealed partial class Staff
 
             // The first sight this session is only noted: every guard would log once at each load.
             if (_goalSeen.TryGetValue(member, out var was) && was != goal)
-                OsLog.Info("STAFF_GOAL", $"tag={tag} slot={slot} {was}->{goal} act={act} walk_left={walk} from_building={fromBuilding:F0} hour={world.Hour}");
+                OsLog.Info("STAFF_GOAL", $"tag={tag} slot={slot} {was}->{goal} act={act} walk_left={walk} from_building={fromBuilding:F0} hour={world.Hour}"
+                    + (dog ? "" : Why(world, slot, mind, goal, at)));
             _goalSeen[member] = goal;
 
             int hour = world.Hour;
@@ -48,5 +50,33 @@ public sealed partial class Staff
             OsLog.Info("PET_NIGHT", $"tag={tag} slot={slot} hour={hour} goal={goal} act={act} walk_left={walk}"
                 + $" target={(mind.Target is { } p ? $"{p.X:F0},{p.Z:F0}" : "-")} at={at.X:F0},{at.Z:F0} from_building={fromBuilding:F0}");
         }
+    }
+
+    /// <summary>
+    /// test50 (log 20.12 14:12: the guards flip post / 144 / Idle): for 144 "Attack enemies- but don't leave town", whom it goes for (the running
+    /// task's target, else the think's FightTarget): name, faction, player's or not, distance; for Idle (Meitou's default goal when the post goal
+    /// finds nothing: no HomeGuardPost of its home, AiSystem.NodeGoalFindsNothing), the post claim: building, index, held, lost, its age in ticks.
+    /// </summary>
+    string Why(World world, int slot, Meitou.Simulation.Ai.AiMind mind, string goal, Vector3 at)
+    {
+        if (goal == nameof(TaskType.TerritorialAggressionButDontLeaveHome))
+        {
+            var run = world.Characters.Cold(slot)?.Running;
+            var foe = run is { Target.IsNone: false } ? run.Target : mind.FightTarget;
+            if (foe.IsNone || !world.Characters.TryResolveNext(foe, out int fs) || world.Characters.Cold(fs) is not { } fc)
+                return $" foe=- running={run?.Row.ToString() ?? "-"}";
+            string faction = fc.Faction >= 0 ? _population.Data.FactionRecord(fc.Faction).Name : "-";
+            return $" foe=\"{fc.Name}\" faction=\"{faction}\" player={fc.IsPlayer} foe_distance={Flat(at, world.Characters.Next[fs].Position):F0}"
+                + $" foe_alive={world.Characters.Next[fs].Alive} running={run?.Row.ToString() ?? "-"}";
+        }
+
+        if (goal == nameof(TaskType.Idle))
+        {
+            string claim = mind.HomeGuardPost is { } c ? $"{c.Building.Key}#{c.Index}" : "-";
+            return $" post_claim={claim} held={mind.HomeGuardHeld} lost={mind.HomeGuardPostLost}"
+                + $" claim_age_ticks={(mind.HomeGuardPostTick < 0 ? "-" : (world.Tick - mind.HomeGuardPostTick).ToString())} home_unreachable={mind.HomeUnreachable}";
+        }
+
+        return "";
     }
 }
