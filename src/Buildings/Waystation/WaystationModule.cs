@@ -12,5 +12,11 @@ public sealed class WaystationModule : IBuildingModule
     public bool IsShop => true;
     public bool IsBar => true;
     public bool StaffSleeps => false;
-    public IReadOnlyList<StaffSquad> Staff { get; } = [];
+    /// <summary>test43: as the bar: the trader (KenshiShop 313) 24 hours, one guard per floor (7804).</summary>
+    public IReadOnlyList<StaffSquad> Staff { get; } =
+        [
+            new("trader", "313-KenshiShop.mod", StaffPackages.TraderPackage),
+            new("guard1", "7804-KenshiShop.mod", StaffPackages.GuardPackage, MaxMembers: 1, GuardFloor: 0),
+            new("guard2", "7804-KenshiShop.mod", StaffPackages.GuardPackage, MaxMembers: 1, GuardFloor: 1),
+        ];
 }

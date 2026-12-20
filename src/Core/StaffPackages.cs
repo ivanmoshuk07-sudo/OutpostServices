@@ -17,6 +17,7 @@ public static class StaffPackages
     public const string PatrolPackage = "4-OutpostServices.mod";
     public const string NightPatrolPackage = "5-OutpostServices.mod";
     public const string UndertakerPackage = "6-OutpostServices.mod";
+    public const string DayTraderPackage = "7-OutpostServices.mod";
     static readonly string[] Lists = ["Leader AI Goals", "Squad AI Goals", "Squad2 AI Goals"];
     static int _nextTask = 100;
 
@@ -124,6 +125,22 @@ public static class StaffPackages
         ("965-gamedata.base", 0, 24, 0, 2),      // Patrol hometown, all day
     ];
 
+    /// <summary>
+    /// The shops' traders (engineering, armour, weapons; test43, author 19.12: they sleep at night): the bar trader's list with the shop open
+    /// 6-23, as KenshiShop's 10001 "KSB2 Trader 06-23", and 23-6 the vanilla "Go home go to bed - secure" (rebirth 46053, the task 239 of
+    /// KenshiShop's 10016 "KSB2 Go home and rest"), in the shop's beds.
+    /// </summary>
+    static readonly (string Goal, int A, int B, int C, int P)[] DayTrader =
+    [
+        ("1360-gamedata.base", 0, 100, 0, 3),    // Medic
+        ("7603-KenshiShop.mod", 0, 24, 0, 3),    // KS Robotics repair
+        ("42897-rebirth.mod", 0, 24, 0, 2),      // pickup intruder
+        ("42898-rebirth.mod", 0, 24, 0, 2),      // take intruder outside
+        ("1531898-rebirth.mod", 0, 24, 0, 2),    // Shoo strangers
+        ("1170-gamedata.base", 6, 23, 0, 2),     // Shopkeeper, 6-23
+        ("46053-rebirth.mod", 23, 6, 0, 2),      // Go home go to bed - secure, 23-6
+    ];
+
     static readonly Dictionary<(string, int), string> Copies = [];
 
     public static void Apply(ModDataContext context)
@@ -134,6 +151,7 @@ public static class StaffPackages
         Add(context, PatrolPackage, "OS Police patrol", PatrolLeader, PatrolMember);
         Add(context, NightPatrolPackage, "OS Hired night patrol", NightLeader, NightMember);
         Add(context, UndertakerPackage, "OS Undertaker", Undertaker);
+        Add(context, DayTraderPackage, "OS Trader 06-23", DayTrader);
     }
 
     /// <summary>The task to list for a goal at a priority: the goal itself if its merged priority matches, else one copy per goal and priority.</summary>
