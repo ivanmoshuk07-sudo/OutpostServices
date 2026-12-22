@@ -8,17 +8,24 @@ namespace OutpostServices.Core;
 /// <summary>Entry type (meitou.json "entry"): loads the building modules and registers the furniture system.</summary>
 public sealed class OutpostServicesMod : IMod, IModDataPhase
 {
-    public const string Version = "0.1.01-test51";
+    public const string Version = "0.1.01-test52";
 
     /// <summary>Data phase: the staff packages (StaffPackages) and the test mode (none without test_mode.txt).</summary>
     public void EditData(ModDataContext context)
     {
-        StaffPackages.Apply(context);
-        StaffDialogue.Apply(context);
-        PetData.Apply(context);
-        try { StaffGear.Apply(context); }
-        catch (Exception e) { context.Log($"OS_GEAR failed, chief keeps his weapons: {e.GetType().Name}: {e.Message}"); }
-        TestMode.Apply(context);
+        // test52 (audit 22.12): an exception out of EditData disables the whole mod (test40: the prices went up, no staff), so each part is
+        // guarded and logged on its own (OS_DATA_FAIL); the parts after it still run.
+        Guard(context, "packages", "staff keep their template packages", () => StaffPackages.Apply(context));
+        Guard(context, "dialogue", "staff have no mod dialogue", () => StaffDialogue.Apply(context));
+        Guard(context, "pets", "Mars may have no model", () => PetData.Apply(context));
+        Guard(context, "gear", "chief keeps his weapons, traders their clothes", () => StaffGear.Apply(context));
+        Guard(context, "test_mode", "research and buildings keep their normal cost", () => TestMode.Apply(context));
+    }
+
+    static void Guard(ModDataContext context, string part, string effect, Action apply)
+    {
+        try { apply(); }
+        catch (Exception e) { context.LogError($"OS_DATA_FAIL part={part} effect=\"{effect}\" {e.GetType().Name}: {e.Message}"); }
     }
 
     public void Initialize(ModContext context)
