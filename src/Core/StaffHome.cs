@@ -98,14 +98,9 @@ public static class StaffHome
     static readonly HashSet<string> Counters = new(StringComparer.Ordinal) { "3469-otto.mod" };   // "Shop Counter" of the KenshiShop interiors
     static readonly HashSet<string> Logged = new(StringComparer.Ordinal);
 
-    /// <summary>How many guard posts the floor has (KenshiShop PostData).</summary>
-    public static int GuardPosts(BuildingEntry entry, int floor) => entry.Nodes.Count(n => n.Kind == 2 && n.Floor == floor);
-
     /// <param name="guardFloor">Set: only the guard posts of that floor, no other spots (one guard per floor); null: every spot.</param>
-    /// <param name="post">With <paramref name="guardFloor"/>: only that one post of the floor's list (KenshiShop's PostDuty moved a guard to the
-    /// next post of his floor every 30 game minutes); null: all of the floor's posts.</param>
     /// <param name="outsideDoor">test22 (police chief by day): one more guard spot outside the building's door, NodeType OutsideNode.</param>
-    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry, int? guardFloor = null, int? post = null,
+    public static Built Build(World world, PopulationData data, BuildSite site, BuildingEntry entry, int? guardFloor = null,
         bool outsideDoor = false)
     {
         var spots = new List<HomeSpot>();
@@ -113,7 +108,6 @@ public static class StaffHome
         var r = Quaternion.Normalize(site.Rotation);
         var nodes = guardFloor is { } floor ? entry.Nodes.Where(n => n.Kind == 2 && n.Floor == floor).ToList() : entry.Nodes.ToList();
         nodes = NearCounter(world, site, entry, nodes);
-        if (post is { } p && nodes.Count > 0) nodes = [nodes[p % nodes.Count]];
         foreach (var node in nodes)
         {
             var kind = node.Kind switch { 0 => HomeSpotKind.Shopkeeper, 2 => HomeSpotKind.Guard, _ => HomeSpotKind.General };

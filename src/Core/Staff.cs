@@ -235,14 +235,11 @@ public sealed partial class Staff
         if (!_known.TryGetValue(platoon.Id, out var known) || world.Buildings.Find(known.Site) is not { } site) return;
 
         // A floor guard's home holds all of his floor's posts (test6); the post he stands on changes every 30 minutes (Rotate), not the home.
-        int? post = null;
-        string homeKey = known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|" + (post?.ToString() ?? "-");
-        bool firstOfKind = !_homes.Keys.Any(k => k.StartsWith(known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all") + "|", StringComparison.Ordinal));
+        string homeKey = known.Site + "|" + (known.Squad.GuardFloor?.ToString() ?? "all");
         if (!_homes.TryGetValue(homeKey, out var built))
         {
-            built = StaffHome.Build(world, _population.Data, site, known.Entry, known.Squad.GuardFloor, post, known.Squad.DayOutside);
+            built = StaffHome.Build(world, _population.Data, site, known.Entry, known.Squad.GuardFloor, known.Squad.DayOutside);
             _homes[homeKey] = built;
-            if (firstOfKind)
             OsLog.Info("STAFF_HOME_BUILT", $"building={known.Entry.Module.Name} site={known.Site} for={(known.Squad.GuardFloor is { } gf ? "guard floor " + gf : "all")} shop={known.Entry.Module.IsShop}"
                 + $" bar={known.Entry.Module.IsBar} shopkeeper_nodes={built.Shopkeeper} general_nodes={built.General}"
                 + $" guard_nodes={built.Guard} beds={built.Beds} (sleeps={known.Entry.Module.StaffSleeps}) furniture_spots={built.Furniture}");
@@ -378,9 +375,12 @@ public sealed partial class Staff
             bool day = hour >= 6 && hour < 23;
             int night = (int)Math.Floor((world.GameHours - 23) / 24);
             if (day && outside >= 0) (pick, index, count) = (0, outside, 1);
-            else if (guards.Count > 0) (pick, count) = (((night % guards.Count) + guards.Count) % guards.Count, guards.Count);
+            else if (guards.Count > 0)
+            {
+                pick = ((night % guards.Count) + guards.Count) % guards.Count;
+                (index, count) = (guards[pick], guards.Count);
+            }
             else (pick, index, count) = (0, outside, 1);
-            index = day && outside >= 0 ? outside : guards.Count > 0 ? guards[pick] : outside;
         }
         else
         {

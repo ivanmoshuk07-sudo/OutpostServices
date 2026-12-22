@@ -17,7 +17,6 @@ namespace OutpostServices.Core;
 public static class StaffStock
 {
     static readonly MethodInfo? Index = typeof(FixtureRegistry).GetMethod("IndexBuilding", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-    static readonly HashSet<string> Registered = new(StringComparer.Ordinal);
     // test19 (author 18.12): the bindings are checked once 2 seconds (60 ticks) after they are made, then once a game day.
     const int FirstCheckTicks = 60;
     const double CheckEveryHours = 24;
@@ -89,7 +88,6 @@ public static class StaffStock
         var kept = world.Fixtures.OfBuilding(child.Id).Where(f => !string.Equals(f.Id, ours.Id, StringComparison.Ordinal)).ToList();
         if (world.Fixtures.OfBuilding(child.Id).Any()) world.Fixtures.Unregister(child.Id);
         Index!.Invoke(world.Fixtures, [child.Id, new List<Fixture>(kept) { ours }]);
-        Registered.Add(child.Id);
         return kept.Count;
     }
 
@@ -150,13 +148,12 @@ public static class StaffStock
     }
 
     /// <summary>
-    /// test35: a new world (new game or load) starts with no bindings: the static records of the world before (registered keys, check times,
+    /// test35: a new world (new game or load) starts with no bindings: the static records of the world before (check times,
     /// logged goods and shops) are cleared, so they are not taken for this world's.
     /// </summary>
     public static void NewWorld()
     {
-        int stale = Registered.Count + Due.Count + LastGoods.Count + Seen.Count;
-        Registered.Clear();
+        int stale = Due.Count + LastGoods.Count + Seen.Count;
         Due.Clear();
         LastGoods.Clear();
         Seen.Clear();
@@ -175,7 +172,6 @@ public static class StaffStock
         {
             if (!string.Equals(child.Parent, siteId, StringComparison.Ordinal)) continue;
             string id = child.Id + "@os_stock";
-            Registered.Remove(child.Id);
             var list = world.Fixtures.OfBuilding(child.Id).ToList();
             if (!list.Any(f => string.Equals(f.Id, id, StringComparison.Ordinal))) continue;
             world.Fixtures.Unregister(child.Id);

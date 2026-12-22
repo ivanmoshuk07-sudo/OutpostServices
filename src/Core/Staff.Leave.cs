@@ -2,7 +2,6 @@ using System.Numerics;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Factions;
-using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
 
 namespace OutpostServices.Core;
