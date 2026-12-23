@@ -8,7 +8,7 @@ namespace OutpostServices.Core;
 /// <summary>Entry type (meitou.json "entry"): loads the building modules and registers the furniture system.</summary>
 public sealed class OutpostServicesMod : IMod, IModDataPhase
 {
-    public const string Version = "0.1.01-test54";
+    public const string Version = "0.1.01-test55";
 
     /// <summary>Data phase: the staff packages (StaffPackages) and the test mode (none without test_mode.txt).</summary>
     public void EditData(ModDataContext context)
@@ -45,7 +45,12 @@ public sealed class OutpostServicesMod : IMod, IModDataPhase
 
             var population = build.Find<Meitou.Simulation.Population.PopulationSystem>();
             if (population is null) OsLog.Error("SYSTEM_FAIL", "PopulationSystem not found; no staff this session");
-            return new FurnitureSystem(construction, build.Data, buildings, population is null ? null : new Staff(context.Id, population, context.Enqueue, () => context.Tick));
+            var staff = population is null ? null : new Staff(context.Id, population, context.Enqueue, () => context.Tick)
+            {
+                // test55: the 144 log asks the engine's own foe finder (a pure read); none, and the log says foe=-.
+                Aggro = build.Find<Meitou.Simulation.Aggro.AggroSystem>(),
+            };
+            return new FurnitureSystem(construction, build.Data, buildings, staff);
         }, SystemAnchor.End);
         OsLog.Info("INIT_DONE", $"modules={buildings.Count} enabled={buildings.Count(b => b.Enabled)}");
     }

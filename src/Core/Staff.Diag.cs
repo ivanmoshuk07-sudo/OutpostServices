@@ -15,6 +15,9 @@ namespace OutpostServices.Core;
 public sealed partial class Staff
 {
     readonly Dictionary<CharacterId, string> _goalSeen = [];
+
+    /// <summary>test55: the engine's foe finder, for the 144 log (AggroSystem.FindFoe, "a pure read of the last looks and fights").</summary>
+    internal Meitou.Simulation.Aggro.AggroSystem? Aggro { get; init; }
     readonly Dictionary<CharacterId, string> _petNight = [];
 
     void GoalLog(World world, Platoon platoon, BuildSite site, string tag)
@@ -38,7 +41,7 @@ public sealed partial class Staff
             // The first sight this session is only noted: every guard would log once at each load.
             if (_goalSeen.TryGetValue(member, out var was) && was != goal)
                 OsLog.Info("STAFF_GOAL", $"tag={tag} slot={slot} {was}->{goal} act={act} walk_left={walk} from_building={fromBuilding:F0} hour={world.Hour}"
-                    + (dog ? "" : Why(world, slot, mind, goal, at)));
+                    + (dog ? "" : Why(world, site, slot, mind, goal, at)));
             _goalSeen[member] = goal;
 
             int hour = world.Hour;
@@ -56,17 +59,22 @@ public sealed partial class Staff
     /// task's target, else the think's FightTarget): name, faction, player's or not, distance; for Idle (Meitou's default goal when the post goal
     /// finds nothing: no HomeGuardPost of its home, AiSystem.NodeGoalFindsNothing), the post claim: building, index, held, lost, its age in ticks.
     /// </summary>
-    string Why(World world, int slot, Meitou.Simulation.Ai.AiMind mind, string goal, Vector3 at)
+    string Why(World world, BuildSite site, int slot, Meitou.Simulation.Ai.AiMind mind, string goal, Vector3 at)
     {
         if (goal == nameof(TaskType.TerritorialAggressionButDontLeaveHome))
         {
+            // test54 log: the running task's target and FightTarget were always empty here (the think keeps the foe to itself); test55 asks the
+            // engine's finder for 144 (FoeFinder.Territory: an enemy in the home circle or the looker's building) as the think does.
             var run = world.Characters.Cold(slot)?.Running;
-            var foe = run is { Target.IsNone: false } ? run.Target : mind.FightTarget;
+            string source = "running";
+            var foe = run is { Target.IsNone: false } ? run.Target : CharacterId.None;
+            if (foe.IsNone && !mind.FightTarget.IsNone) (foe, source) = (mind.FightTarget, "fight_target");
+            if (foe.IsNone && Aggro is { } aggro) (foe, source) = (aggro.FindFoe(world, slot, Meitou.Simulation.Aggro.AggroSystem.FoeFinder.Territory), "find_foe");
             if (foe.IsNone || !world.Characters.TryResolveNext(foe, out int fs) || world.Characters.Cold(fs) is not { } fc)
-                return $" foe=- running={run?.Row.ToString() ?? "-"}";
+                return $" foe=- finder={(Aggro is null ? "none" : "empty")} running={run?.Row.ToString() ?? "-"}";
             string faction = fc.Faction >= 0 ? _population.Data.FactionRecord(fc.Faction).Name : "-";
             return $" foe=\"{fc.Name}\" faction=\"{faction}\" player={fc.IsPlayer} foe_distance={Flat(at, world.Characters.Next[fs].Position):F0}"
-                + $" foe_alive={world.Characters.Next[fs].Alive} running={run?.Row.ToString() ?? "-"}";
+                + $" foe_from_building={Flat(site.Position, world.Characters.Next[fs].Position):F0} foe_alive={world.Characters.Next[fs].Alive} source={source}";
         }
 
         if (goal == nameof(TaskType.Idle))
