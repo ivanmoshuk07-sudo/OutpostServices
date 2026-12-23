@@ -24,9 +24,12 @@ public static class StaffPackages
     static int _nextTask = 100;
 
     /// <summary>Goal, start hour, end hour, chance (as the vanilla packages list them), priority; in list order.</summary>
+    // test56 (author 23.12, option 2): no 2826 "Attack enemies- but don't leave town" (144) for the bar, shop and waystation guards. Without a
+    // home town (Blackboard.Town -1 since test21) 144 has no circle and takes anyone seen or heard (AggroSystem.InTerritory: "without a home
+    // circle anyone"): the Armour guard ran at fogmen 4.3-4.8 km off (log 23.12 13:05). They defend allies (957) and put out intruders.
+    // The police lists keep it.
     static readonly (string Goal, int A, int B, int C, int P)[] Guard =
     [
-        ("2826-gamedata.base", 0, 100, 0, 3),    // Attack enemies- but don't leave town
         ("957-gamedata.base", 0, 100, 0, 3),     // Protect allies
         ("1360-gamedata.base", 0, 100, 0, 2),    // Medic
         ("7603-KenshiShop.mod", 0, 24, 0, 2),    // KS Robotics repair
