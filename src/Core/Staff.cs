@@ -479,6 +479,8 @@ public sealed partial class Staff
         int hour = (int)Math.Floor(world.GameHours);
         bool summary = hour != _lastHour;
         _lastHour = hour;
+        _police.Clear();
+        _alarmTowns.Clear();
         foreach (var platoon in world.Platoons.All)
         {
             if (!platoon.ModTags.TryGetValue(_modId, out var tag)) continue;
@@ -489,7 +491,17 @@ public sealed partial class Staff
 
             Settle(world, platoon);
             if (platoon.SquadId >= 0 && world.Squads.Find(platoon.SquadId) is { } staffSquad)
-                foreach (var m in staffSquad.Members) _members.Add(m);
+            {
+                bool police = IsPolice(tag[(tag.IndexOf('|') + 1)..]);
+                foreach (var m in staffSquad.Members)
+                {
+                    _members.Add(m);
+                    if (police) _police.Add(m);
+                    if (world.Characters.TryResolveNext(m, out int ms) && world.Characters.Cold(ms) is { } mc) _npcFaction = mc.Faction;
+                }
+
+                if (site.Town > 0) _alarmTowns.Add(site.Town);
+            }
 
             Leash(world, platoon, site, tag);
             var (state, distance, members, alive) = Where(world, platoon, site);
@@ -508,6 +520,8 @@ public sealed partial class Staff
                     + $" post={(platoon.SquadId >= 0 && _posts.TryGetValue(platoon.SquadId, out var pi) ? (pi + 1).ToString() : "-")} hour={hour}");
             }
         }
+
+        RaiseAlarms(world);
     }
 
     // test36 (author 19.12, log 14:01: the chief chased a Mist Fiend 5 km on goal 144): Meitou's 144 circle is the squad's NPC town's

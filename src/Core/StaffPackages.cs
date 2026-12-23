@@ -34,7 +34,8 @@ public static class StaffPackages
         ("1360-gamedata.base", 0, 100, 0, 2),    // Medic
         ("7603-KenshiShop.mod", 0, 24, 0, 2),    // KS Robotics repair
         ("959-gamedata.base", 0, 0, 0, 2),       // Law enforcer
-        ("12608-gamedata.base", 0, 24, 10, 2),   // Investigate alarms
+        // test58: vanilla's own priority 3 (rebirth.mod), not 2: at weight 0.1 (val 10) it lost to the post (weight 1) in the same tier every time.
+        ("12608-gamedata.base", 0, 24, 10, 3),   // Investigate alarms
         ("42897-rebirth.mod", 0, 24, 0, 2),      // pickup intruder
         ("42898-rebirth.mod", 0, 24, 0, 2),      // take intruder outside
         ("1531898-rebirth.mod", 0, 24, 0, 2),    // Shoo strangers
@@ -176,6 +177,9 @@ public static class StaffPackages
 
     public static void Apply(ModDataContext context)
     {
+        // test58: the copies keep the ids of test13-57, whatever package asks for one first.
+        foreach (string goal in new[] { "1360-gamedata.base", "7603-KenshiShop.mod", "959-gamedata.base", "12608-gamedata.base", "42898-rebirth.mod" })
+            Task(context, goal, 2);
         Add(context, GuardPackage, "OS Guard 24h", Guard);
         Add(context, TraderPackage, "OS Trader 24h", Trader);
         Add(context, ChiefPackage, "OS Police chief", Chief);
