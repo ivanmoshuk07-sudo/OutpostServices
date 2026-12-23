@@ -157,8 +157,11 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Modding.IModSaveData, 
         }
 
         _firstScan = false;
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
         try { _staff?.Watch(world); }
         catch (Exception e) { OsLog.Error("STAFF_WATCH_FAIL", $"{e.GetType().Name}: {e.Message}"); }
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+        if (ms > 5) OsLog.Info("SLOW", $"staff watch {ms:F1} ms hour={world.Hour}");
         // As Meitou's property transfer: the published buildings are rebuilt after owners change.
         if (changed) world.Buildings.Changed();
     }

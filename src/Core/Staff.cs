@@ -480,6 +480,7 @@ public sealed partial class Staff
         bool summary = hour != _lastHour;
         _lastHour = hour;
         _police.Clear();
+        _guards.Clear();
         _alarmTowns.Clear();
         foreach (var platoon in world.Platoons.All)
         {
@@ -492,11 +493,13 @@ public sealed partial class Staff
             Settle(world, platoon);
             if (platoon.SquadId >= 0 && world.Squads.Find(platoon.SquadId) is { } staffSquad)
             {
-                bool police = IsPolice(tag[(tag.IndexOf('|') + 1)..]);
+                string role = tag[(tag.IndexOf('|') + 1)..];
+                bool police = IsPolice(role), guard = role.StartsWith("guard", StringComparison.Ordinal);
                 foreach (var m in staffSquad.Members)
                 {
                     _members.Add(m);
                     if (police) _police.Add(m);
+                    if (guard) _guards.Add(m);
                     if (world.Characters.TryResolveNext(m, out int ms) && world.Characters.Cold(ms) is { } mc) _npcFaction = mc.Faction;
                 }
 
