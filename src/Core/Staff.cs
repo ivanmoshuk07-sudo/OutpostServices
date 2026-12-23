@@ -296,11 +296,7 @@ public sealed partial class Staff
         else if (known.Squad.Role == "dog") FollowChief(world, site, squad, known);
         else if (known.Squad.Role == "undertaker") CorpseJob(world, site, squad, known);
 
-        if (known.Squad.Package == StaffPackages.DayTraderPackage)
-        {
-            ClaimBeds(world, site, squad, known);
-            NightLog(world, site, squad, known);
-        }
+        if (known.Squad.Package == StaffPackages.DayTraderPackage) ClaimBeds(world, site, squad, known);
     }
 
     /// <summary>Gives each living member a first aid and a robotics repair kit when it has none (ScriptGiveItems); asked again after half a game hour.</summary>
@@ -496,7 +492,6 @@ public sealed partial class Staff
                 foreach (var m in staffSquad.Members) _members.Add(m);
 
             Leash(world, platoon, site, tag);
-            GoalLog(world, platoon, site, tag);
             var (state, distance, members, alive) = Where(world, platoon, site);
             _state.TryGetValue(platoon.Id, out var before);
             // test25 (author 19.12): a patrol walks round the town, so its near/away flips are not logged; only the hourly line shows it.

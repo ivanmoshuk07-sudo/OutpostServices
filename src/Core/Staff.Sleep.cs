@@ -1,5 +1,4 @@
 using Meitou.Data.World;
-using System.Numerics;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Construction;
@@ -53,44 +52,6 @@ public sealed partial class Staff
 
         if (next is not null) _bedOnly = next;
     }
-    readonly Dictionary<CharacterId, string> _nightLogged = [];
-    static readonly System.Reflection.MethodInfo? HouseLocked =
-        typeof(Meitou.Simulation.Locks.LockSystem).GetMethod("HouseLocked", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-
-    /// <summary>
-    /// test46 diagnostics (author 20.12: no sleep; only the engineering trader locks his doors): at night (23-6) each sleeping member's state, when
-    /// it changes or once a game hour: goal, held state, the bed claim (ours or the engine's), whether the engine left it awake (BedAwake), home
-    /// set and reachable, hours since a bed, and the house-locked flag of its home (LockSystem.HouseLocked, read through reflection). OS_STAFF_NIGHT.
-    /// </summary>
-    void NightLog(World world, BuildSite site, Squad squad, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
-    {
-        int hour = world.Hour;
-        if (hour is < 23 and >= 6 || squad.Ai is not { } board) return;
-        var locks = world.SystemOf<Meitou.Simulation.Locks.LockSystem>();
-        string house = locks is null || HouseLocked is null || board.Home is null ? "?" : HouseLocked.Invoke(locks, [board.Home.Key])?.ToString() ?? "?";
-        // test47: the building's doors at night (the floor-0 guard locks them): count, locked, open, owners.
-        var doors = world.Fixtures.OfBuilding(site.Id).Where(f => f.Kind == FixtureKind.Door).ToList();
-        house += $" doors={doors.Count} locked={doors.Count(d => d.Lock?.Locked == true)} open={doors.Count(d => d.Motion is DoorMotion.Open or DoorMotion.Opening)}"
-            + $" door_owners={string.Join(',', doors.Select(d => d.Owner).Distinct())}";
-        foreach (var member in squad.Members)
-        {
-            if (!world.Characters.TryResolveNext(member, out int slot) || world.Characters.Cold(slot) is not { Ai: { } mind } cold) continue;
-            string claim = board.BedClaims.TryGetValue(slot, out var c) ? c : "-";
-            bool free = claim != "-" && world.Fixtures.Find(claim) is { } bed && FixtureRegistry.IsFree(world.Characters, bed);
-            string state = $"goal={mind.Goal?.Task.Type.ToString() ?? "none"} in={cold.InSomething} claim={claim} claim_free={free}"
-                + $" awake={board.BedAwake.Contains(slot)} home={(board.Home is null ? "-" : board.Home.Key)} unreachable={mind.HomeUnreachable}"
-                + $" house_locked={house}";
-            string key = state + "|" + (int)Math.Floor(world.GameHours);
-            if (_nightLogged.TryGetValue(member, out var was) && was == key) continue;
-            _nightLogged[member] = key;
-            // test48: where it walks: its distance to the AI's walk target, that target's distance to the claimed bed, its own to the building.
-            var at = world.Characters.Next[slot].Position;
-            string walk = mind.Target is { } t ? Flat(at, t).ToString("F0") : "-";
-            string toBed = mind.Target is { } t2 && claim != "-" && world.Fixtures.Find(claim) is { } cb ? Flat(t2, cb.Position).ToString("F0") : "-";
-            OsLog.Info("STAFF_NIGHT", $"building={known.Entry.Module.Name} role={known.Squad.Role} slot={slot} hour={hour} {state}"
-                + $" since_bed_h={world.GameHours - cold.BedUsedHours:F1} walk_left={walk} target_to_bed={toBed} from_building={Flat(at, site.Position):F0}");
-        }
-    }
 
     void ClaimBeds(World world, BuildSite site, Squad squad, (string Site, BuildingEntry Entry, StaffSquad Squad) known)
     {
@@ -137,6 +98,4 @@ public sealed partial class Staff
 
         FilterBeds(world, squad, board, known);
     }
-
-    static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
 }
