@@ -8,7 +8,7 @@ namespace OutpostServices.Core;
 /// <summary>Entry type (meitou.json "entry"): loads the building modules and registers the furniture system.</summary>
 public sealed class OutpostServicesMod : IMod, IModDataPhase
 {
-    public const string Version = "0.1.01-test60b";
+    public const string Version = "0.1.01-test61";
 
     /// <summary>Data phase: the staff packages (StaffPackages) and the test mode (none without test_mode.txt).</summary>
     public void EditData(ModDataContext context)
@@ -19,6 +19,7 @@ public sealed class OutpostServicesMod : IMod, IModDataPhase
         Guard(context, "dialogue", "staff have no mod dialogue", () => StaffDialogue.Apply(context));
         Guard(context, "pets", "Mars may have no model", () => PetData.Apply(context));
         Guard(context, "gear", "chief keeps his weapons, traders their clothes", () => StaffGear.Apply(context));
+        Guard(context, "armour_pool", "the waystation sells vanilla armour only", () => ArmourPool.Apply(context));
         Guard(context, "test_mode", "research and buildings keep their normal cost", () => TestMode.Apply(context));
     }
 
