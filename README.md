@@ -1,6 +1,6 @@
-# OutpostServices 0.1.01-test60
+# OutpostServices 0.1.01-test60b
 
-Kenshi mod for **Meitou** (built against 0.46.2; `gameVersion` `>=0.46.2 <0.47.0` in `meitou.json`): services for the player's
+Kenshi mod for **Meitou** (built against 0.47.0; `gameVersion` `>=0.47.0 <0.48.0` in `meitou.json`): services for the player's
 outpost (bar, shops, police, waystation, crematorium) run by NPC of the KenshiShop faction (`400-KenshiShop.mod`).
 A C# port of KenshiShop (RE_Kenshi + KenshiLua); the records are those of KenshiShop.mod 1.1.5-test12, so research and buildings
 are the same.
