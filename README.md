@@ -1,4 +1,4 @@
-# OutpostServices 0.1.01-test61
+# OutpostServices 0.1.01-test62
 
 Kenshi mod for **Meitou** (built against 0.47.0; `gameVersion` `>=0.47.0 <0.48.0` in `meitou.json`): services for the player's
 outpost (bar, shops, police, waystation, crematorium) run by NPC of the KenshiShop faction (`400-KenshiShop.mod`).
@@ -26,6 +26,7 @@ are the same.
   (Meitou gives no territory to an NPC squad in a player town). The police does.
 - **Relations:** at every load the staff's faction takes the player's relations with all other factions (`OS_RELATIONS*`).
 - **Waystation armour:** light and medium armour and headwear of every enabled mod is added to its goods (`OS_ARMOUR_POOL*`).
+- **Police chief:** a new chief has the look and the name of Горн (`character/bodies/gorn.bod2`, `OS_CHIEF_LOOK`).
 - **Alarm:** a police fight in the town, or an attack there on the staff or the player's characters, sends every guard in the town
   at the attackers until none is left (`OS_ALARM*`).
 
