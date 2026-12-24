@@ -65,6 +65,8 @@ public sealed class FurnitureSystem : IWorldReady, Meitou.Modding.IModSaveData, 
         OsLog.Info("WORLD_READY", $"fromSave={fromSave} player_faction={world.Player.Faction} npc_faction={_npcFaction} ({NpcFactionId})"
             + $" modules={_buildings.Count} our_sites={existing}");
         if (_npcFaction < 0) OsLog.Error("NPC_FACTION_MISSING", $"id={NpcFactionId}; furniture is not placed until the faction exists");
+        try { StaffRelations.Copy(world, _data); }
+        catch (Exception e) { OsLog.Error("RELATIONS_FAIL", $"{e.GetType().Name}: {e.Message}"); }
     }
 
     /// <summary>test28: a staff member's death is undone (StaffRevive).</summary>
