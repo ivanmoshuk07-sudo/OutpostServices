@@ -32,7 +32,7 @@
     {"index":28,"id":"5357-furniture_otto.mod","p":[-12.429,4.3793,23.098],"q":[0.369155,0,0.929368,0],"outside":false,"sourceFloor":0,"floor":0,"roof":false},
     {"index":29,"id":"3460-otto.mod","p":[47.5123,4.9158,-56.7091],"q":[-0.040161,0,-0.999194,-0],"outside":false,"sourceFloor":0,"floor":0,"roof":false},
     {"index":30,"id":"5360-furniture_otto.mod","p":[43.0641,4.3534,-60.2973],"q":[-0.709704,-0,0.704501,0],"outside":false,"sourceFloor":0,"floor":0,"roof":false},
-    {"index":31,"id":"5418-lights_otto.mod","p":[24.548,65.06,29.6039],"q":[-0.732287,-0.009697,0.68079,-0.013686],"outside":false,"sourceFloor":2,"floor":1,"roof":true},
+    {"index":31,"id":"5418-lights_otto.mod","p":[24.548,65.06,29.6039],"q":[-0.732287,-0.009697,0.68079,-0.013686],"outside":false,"sourceFloor":2,"floor":0,"roof":false},
     {"index":32,"id":"5438-new_furniture_otto.mod","p":[-20.4601,4.3792,-31.1463],"q":[-0.73239,0,0.680886,-0],"outside":false,"sourceFloor":0,"floor":0,"roof":false},
     {"index":33,"id":"5438-new_furniture_otto.mod","p":[-46.5187,4.3796,-65.0926],"q":[-0.73239,0,0.680886,-0],"outside":false,"sourceFloor":0,"floor":0,"roof":false},
     {"index":34,"id":"5438-new_furniture_otto.mod","p":[-42.7183,4.3798,41.5815],"q":[-0.73239,0,0.680886,-0],"outside":false,"sourceFloor":0,"floor":0,"roof":false},

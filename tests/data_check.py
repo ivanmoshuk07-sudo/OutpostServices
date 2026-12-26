@@ -1,7 +1,7 @@
 """Data checks for OutpostServices (no game, no .NET needed).
 
 Usage: python3 tests/data_check.py [KenshiShop/scripts]
-- furniture.json of every building: counts, floors and roofs as KenshiShop (460 pieces, 76 roof; police 65 from KenshiShop 1.1.5-test12).
+- furniture.json of every building: counts, floors and roofs as KenshiShop but for 5 ceiling lamps of the bar and engineering, on the floor they light (460 pieces, 75 roof; police 65 from KenshiShop 1.1.5-test12).
 - the C# transform (System.Numerics: Vector3.Transform, q1*q2) matches KenshiShop Transform.world (run with texlua) on every piece.
 """
 import json, math, subprocess, sys
@@ -32,11 +32,13 @@ def main():
         assert [o['index'] for o in objs] == list(range(1, count+1)), name
         for o in objs:
             assert o['floor'] >= 0 and len(o['p']) == 3 and len(o['q']) == 4, (name, o['index'])
+            if o['id'] in ('5418-lights_otto.mod', '45551-changes_otto.mod'):  # hangs under the slab above: hidden with that floor otherwise
+                assert o['floor'] == 0 and not o['roof'], (name, o['index'])
         total += count; roofs += sum(o['roof'] for o in objs)
         pieces[record] = objs
         print(f'{name}: {count} pieces, outside={sum(o["outside"] for o in objs)}, roof={sum(o["roof"] for o in objs)}')
-    assert total == 460 and roofs == 76, (total, roofs)
-    print('furniture totals OK: 460 pieces, 76 roof')
+    assert total == 460 and roofs == 75, (total, roofs)
+    print('furniture totals OK: 460 pieces, 75 roof')
 
     if len(sys.argv) > 1:
         origin, rot = (1234.5, 67.25, -890.75), (0.8660254, 0.0, 0.5, 0.0)
