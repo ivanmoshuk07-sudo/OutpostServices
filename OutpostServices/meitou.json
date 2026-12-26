@@ -2,8 +2,8 @@
   // OutpostServices — Meitou code mod (port of KenshiShop). Records keep KenshiShop.mod string ids.
   "id": "OutpostServices",
   "apiVersion": 3,
-  "version": "0.1.1-test66",
-  "gameVersion": ">=0.51.0 <0.52.0",
+  "version": "0.1.1-test67",
+  "gameVersion": ">=0.52.0 <0.53.0",
   "assemblies": ["OutpostServices.dll"],
   "entry": "OutpostServices.Core.OutpostServicesMod",
 }
