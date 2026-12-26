@@ -20,6 +20,8 @@ public static class StaffStock
     // test19 (author 18.12): the bindings are checked once 2 seconds (60 ticks) after they are made, then once a game day.
     const int FirstCheckTicks = 60;
     const double CheckEveryHours = 24;
+    /// <summary>The traders' <c>vendors refresh time</c> in OutpostServices.mod (300, 303, 305, 307, 309, 313).</summary>
+    const float RefreshHours = 24;
     static readonly Dictionary<string, (long Tick, double Hours)> Due = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -198,11 +200,14 @@ public static class StaffStock
         if (goods > 0 && Meitou.Simulation.Trading.Shop.ForBuilding(home, shop.Terms) is { } moved)
         {
             moved.Fills = shop.Fills;
-            moved.NextRestockTick = shop.NextRestockTick;
+            // test66 (author 26.12: every shop restocks each day): a save keeps the deadline of its last fill, up to a week ahead under the old
+            // template time, so it is brought no further than the template's time from now.
+            moved.NextRestockTick = Math.Min(shop.NextRestockTick,
+                world.Tick + (long)(RefreshHours / Meitou.Simulation.Bodies.BodySystem.HoursPerTick));
             moved.RestockWaits = shop.RestockWaits;
             squad.Shop = moved;
             OsLog.Info("STOCK_TRANSFER", $"building={building} squad={squad.Id} old_shop={shop.Building ?? "squad"} old_goods={shop.Stock.Items.Count}"
-                + $" boxes={moved.Containers.Count} goods={goods} fills={moved.Fills} next_restock_tick={moved.NextRestockTick} now={world.Tick}");
+                + $" boxes={moved.Containers.Count} goods={goods} fills={moved.Fills} next_restock_tick={moved.NextRestockTick} saved_restock_tick={shop.NextRestockTick} now={world.Tick}");
             return;
         }
 
