@@ -7,10 +7,10 @@
     <AssemblyName>OutpostServices</AssemblyName>
     <RootNamespace>OutpostServices</RootNamespace>
     <Version>0.1.1</Version>
-    <InformationalVersion>0.1.01-test64</InformationalVersion>
+    <InformationalVersion>0.1.01-test65</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Meitou.References" Version="0.49.1" />
+    <PackageReference Include="Meitou.References" Version="0.51.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- Each building keeps its furniture layout beside its code; it is copied to the mod folder as buildings/<Building>/furniture.json. -->
